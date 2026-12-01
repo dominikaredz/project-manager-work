@@ -1,26 +1,35 @@
 :root {
-  --brand: #e20074;
-  --brand-hover: #ff1a8d;
+  --brand: #C2005F;
+  --brand-hover: #A30050;
+  --brand-accent: #E20074;
+  --brand-soft: #FCE4F0;
+  --tone-brand: #C2005F;
+  --tone-neutral: #8A7D85;
   --brand-contrast: #ffffff;
-  --bg: #f4f4f7;
+  --bg: #FBF7FA;
   --surface: #ffffff;
-  --surface-2: #f8f8fb;
-  --surface-hover: #f2f2f6;
-  --border: #e5e5ec;
-  --border-strong: #cfcfd9;
-  --text: #17171f;
-  --muted: #6c6c7c;
+  --surface-2: #F6EFF4;
+  --surface-hover: #F1E6EE;
+  --border: #EADDE6;
+  --border-strong: #D6C3D1;
+  --text: #1E1420;
+  --muted: #6E6170;
   --shadow: 0 1px 2px rgb(20 20 40 / 0.04), 0 6px 20px rgb(20 20 40 / 0.05);
-  --tone-neutral: #8a8a9a;
-  --tone-brand: #e20074;
-  --tone-info: #2f7fe0;
-  --tone-warning: #d98a00;
-  --tone-danger: #e0384a;
-  --tone-success: #1a9e6a;
+  --tone-info: #2563C9;
+  --tone-warning: #A35C00;
+  --tone-danger: #C62828;
+  --tone-success: #0F7B55;
+  /* Jaśniejsze kolory wypełnień (wykresy, kropki) – tekst zostaje na --tone-* */
+  --fill-neutral: #B3A6B0;
+  --fill-brand: #E8338A;
+  --fill-info: #4C8DF6;
+  --fill-warning: #F5A524;
+  --fill-danger: #EF4F4F;
+  --fill-success: #2BB673;
   --radius: 14px;
   --radius-sm: 9px;
   color-scheme: light;
-  font-family: "Segoe UI", "Segoe UI Variable", system-ui, -apple-system, sans-serif;
+  font-family: "Manrope Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
@@ -31,23 +40,31 @@
 }
 
 :root[data-theme="dark"] {
-  --brand: #e20074;
-  --brand-hover: #ff2b96;
-  --bg: #0c0c11;
-  --surface: #15151c;
-  --surface-2: #1b1b24;
-  --surface-hover: #22222d;
-  --border: #282834;
-  --border-strong: #3a3a49;
-  --text: #ececf2;
-  --muted: #9797a8;
+  --brand: #D6006E;
+  --brand-hover: #EC1A84;
+  --brand-accent: #FF5FA8;
+  --brand-soft: #3A1029;
+  --bg: #110C13;
+  --surface: #17121A;
+  --surface-2: #1E1722;
+  --surface-hover: #261D2B;
+  --border: #2D2333;
+  --border-strong: #433548;
+  --text: #F1E9F0;
+  --muted: #A897A8;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
-  --tone-neutral: #9a9aae;
-  --tone-brand: #ff3d9e;
-  --tone-info: #5aa9ff;
-  --tone-warning: #f5b23d;
-  --tone-danger: #ff6b76;
-  --tone-success: #3fd398;
+  --tone-neutral: #A897A8;
+  --tone-brand: #FF5FA8;
+  --tone-info: #6EA8FF;
+  --tone-warning: #F5B544;
+  --tone-danger: #FF6B5B;
+  --tone-success: #3DD598;
+  --fill-neutral: #A897A8;
+  --fill-brand: #FF5FA8;
+  --fill-info: #6EA8FF;
+  --fill-warning: #F5B544;
+  --fill-danger: #FF6B5B;
+  --fill-success: #3DD598;
   color-scheme: dark;
 }
 
@@ -56,7 +73,7 @@ body { margin: 0; min-width: 360px; background: var(--bg); color: var(--text); }
 body.modal-open { overflow: hidden; }
 button, input, select, textarea { font: inherit; }
 h1, h2, h3, p { margin-top: 0; }
-h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.15rem; }
+h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 0.15rem; }
 h2 { font-size: 1.05rem; font-weight: 650; margin-bottom: 0; }
 h3 { font-size: 1rem; }
 
@@ -70,5 +87,6 @@ button:hover:not(:disabled) { background: var(--brand-hover); border-color: var(
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.secondary { background: transparent; color: var(--text); border-color: var(--border-strong); }
 button.secondary:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
+a, a:hover { text-decoration: none; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

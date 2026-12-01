@@ -8,10 +8,10 @@ function incompleteTaskLabel(count: number) {
   return `${count} unfinished ${count === 1 ? 'task' : 'tasks'}`
 }
 
-export function ProjectLifecyclePanel({ mode, project, onCancel, onSaved }: {
-  mode: 'close' | 'restore'; project: Project; onCancel: () => void; onSaved: () => void
+export function ProjectLifecyclePanel({ mode, project, initialStage, onCancel, onSaved }: {
+  mode: 'close' | 'restore'; project: Project; initialStage?: ProjectInput['stage']; onCancel: () => void; onSaved: () => void
 }) {
-  const [stage, setStage] = useState<ProjectInput['stage']>(mode === 'close' ? choices.completed : choices.lead)
+  const [stage, setStage] = useState<ProjectInput['stage']>(initialStage ?? (mode === 'close' ? choices.completed : choices.lead))
   const [incompleteCount, setIncompleteCount] = useState<number | null>(null)
   const [countError, setCountError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -48,8 +48,9 @@ export function ProjectLifecyclePanel({ mode, project, onCancel, onSaved }: {
         setSaving(true)
         setError('')
         try {
-          if (mode === 'close') await closeProject(project.dredz_project1id, stage)
-          else await restoreProject(project.dredz_project1id, stage)
+          const previousStage = project.dredz_pm_stage ?? choices.lead
+          if (mode === 'close') await closeProject(project.dredz_project1id, stage, previousStage)
+          else await restoreProject(project.dredz_project1id, stage, previousStage)
           onSaved()
         } catch (error) {
           setError(`Could not ${mode === 'close' ? 'close' : 'restore'} the project. ${errorMessage(error)}`)

@@ -9,9 +9,9 @@ type Status = NonNullable<Task['dredz_pm_status']>
 const columns = Object.keys(taskStatuses).map(Number) as Status[]
 const MAX_CARDS = 4
 
-export function DashboardKanban({ projects, tasks, lookups, personId, onChanged, onOpenKanban }: {
-  projects: Project[]; tasks: Task[] | null; lookups: Lookups; personId: string
-  onChanged: (result: TaskSaved) => void; onOpenKanban: (projectId: string) => void
+export function DashboardKanban({ projects, tasks, lookups, personId, escalationProjectIds, onChanged, onOpenKanban, onOpenTask }: {
+  projects: Project[]; tasks: Task[] | null; lookups: Lookups; personId: string; escalationProjectIds: ReadonlySet<string>
+  onChanged: (result: TaskSaved) => void; onOpenKanban: (projectId: string) => void; onOpenTask: (id: string) => void
 }) {
   const [chosenId, setChosenId] = useState('')
   const [moved, setMoved] = useState<Record<string, Status>>({})
@@ -43,7 +43,7 @@ export function DashboardKanban({ projects, tasks, lookups, personId, onChanged,
       <h2>Project board</h2>
       <div className="actions">
         {projects.length > 0 && <select className="dash-kanban-select" aria-label="Project shown on the board" value={projectId} onChange={event => { setChosenId(event.target.value); setError('') }}>
-          {projects.map(project => <option key={project.dredz_project1id} value={project.dredz_project1id}>{project.dredz_pm_name}</option>)}
+          {projects.map(project => <option key={project.dredz_project1id} value={project.dredz_project1id}>{project.dredz_pm_name}{escalationProjectIds.has(project.dredz_project1id) ? ' · Escalation' : ''}</option>)}
         </select>}
         <button className="link-button" disabled={!projectId} onClick={() => onOpenKanban(projectId)}>Open <Icon name="arrowRight" size={14} /></button>
       </div>
@@ -67,8 +67,10 @@ export function DashboardKanban({ projects, tasks, lookups, personId, onChanged,
               {items.slice(0, MAX_CARDS).map(task => {
                 const owner = lookupName(lookups.peopleNames, task._dredz_pm_owner_value)
                 const done = task.dredz_pm_status === choices.done
-                return <div key={task.dredz_task1id} draggable={!savingId}
+                return <div key={task.dredz_task1id} role="button" tabIndex={0} draggable={!savingId}
                   className={`mini-card ${done ? 'done' : ''} ${task._dredz_pm_owner_value === personId ? 'is-mine' : ''} ${dragId === task.dredz_task1id ? 'dragging' : ''} ${savingId === task.dredz_task1id ? 'saving' : ''}`}
+                  onClick={() => onOpenTask(task.dredz_task1id)}
+                  onKeyDown={event => { if (event.key === 'Enter') onOpenTask(task.dredz_task1id) }}
                   onDragStart={event => { setDragId(task.dredz_task1id); event.dataTransfer.effectAllowed = 'move' }}
                   onDragEnd={() => { setDragId(''); setOverColumn(null) }}>
                   <span className="mini-title" title={task.dredz_pm_name}>{task.dredz_pm_name}</span>

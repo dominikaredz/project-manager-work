@@ -1,0 +1,89 @@
+{
+  "version": "1.0",
+  "appId": "c85dad86-c820-41bd-8910-8b5272979793",
+  "appDisplayName": "Project Manager",
+  "region": "prod",
+  "appType": "CodeApp",
+  "environmentId": "e624dfa1-16ed-e224-a1a6-f73821363109",
+  "description": " ",
+  "buildPath": "./dist",
+  "buildEntryPoint": "index.html",
+  "localAppUrl": "http://localhost:3000",
+  "logoPath": "Default",
+  "connectionReferences": {
+    "99b7da8e-5c2f-461d-9ac3-09096c8bf049": {
+      "id": "/providers/Microsoft.PowerApps/apis/shared_powerappsforappmakers",
+      "displayName": "Power Apps for Makers",
+      "dataSources": [
+        "powerappsforappmakers"
+      ],
+      "dataSets": {}
+    },
+    "79102ef8-c9fa-4077-844a-ee3db8c6ccaf": {
+      "id": "/providers/Microsoft.PowerApps/apis/shared_microsoftcopilotstudio",
+      "displayName": "Microsoft Copilot Studio",
+      "dataSources": [
+        "microsoftcopilotstudio"
+      ],
+      "authenticationType": "oauthDefault",
+      "dataSets": {}
+    }
+  },
+  "databaseReferences": {
+    "default.cds": {
+      "dataSources": {
+        "clients": {
+          "entitySetName": "dredz_clients",
+          "logicalName": "dredz_client",
+          "isHidden": false
+        },
+        "products": {
+          "entitySetName": "dredz_products",
+          "logicalName": "dredz_product",
+          "isHidden": false
+        },
+        "ideas": {
+          "entitySetName": "dredz_ideas",
+          "logicalName": "dredz_idea",
+          "isHidden": false
+        },
+        "activities": {
+          "entitySetName": "dredz_activities",
+          "logicalName": "dredz_activity",
+          "isHidden": false
+        },
+        "tasktemplates": {
+          "entitySetName": "dredz_tasktemplates",
+          "logicalName": "dredz_tasktemplate",
+          "isHidden": false
+        },
+        "personusers": {
+          "entitySetName": "dredz_personusers",
+          "logicalName": "dredz_personuser",
+          "isHidden": false
+        },
+        "projects": {
+          "entitySetName": "dredz_project1s",
+          "logicalName": "dredz_project1",
+          "isHidden": false
+        },
+        "tasks": {
+          "entitySetName": "dredz_task1s",
+          "logicalName": "dredz_task1",
+          "isHidden": false
+        },
+        "currencies": {
+          "entitySetName": "transactioncurrencies",
+          "logicalName": "transactioncurrency",
+          "isHidden": false
+        },
+        "users": {
+          "entitySetName": "systemusers",
+          "logicalName": "systemuser",
+          "isHidden": false
+        }
+      },
+      "environmentVariableName": ""
+    }
+  }
+}

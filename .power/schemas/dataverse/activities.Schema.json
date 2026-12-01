@@ -117,6 +117,26 @@
           "x-ms-dataverse-type": "DateTimeType",
           "x-ms-schema-name": "dredz_pm_date"
         },
+        "dredz_pm_ideaid": {
+          "type": "string",
+          "title": "pm_ideaid",
+          "x-ms-dataverse-attribute": "dredz_pm_ideaid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "dredz_pm_ideaid",
+          "x-ms-dataverse-navigation-properties": [
+            "dredz_pm_ideaid"
+          ]
+        },
+        "dredz_pm_ideaidname": {
+          "type": "string",
+          "title": "dredz_pm_ideaidname",
+          "x-ms-dataverse-attribute": "dredz_pm_ideaidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "dredz_pm_ideaidName",
+          "x-ms-dataverse-attribute-of": "dredz_pm_ideaid",
+          "x-ms-read-only": true,
+          "maxLength": 850
+        },
         "dredz_pm_kind": {
           "type": "string",
           "title": "pm_kind",
@@ -127,15 +147,18 @@
             "Client conversation",
             "Update",
             "Escalation",
-            "Decision"
+            "Decision",
+            "Stage change"
           ],
           "x-ms-enum-values": [
             707970000,
             707970001,
             707970002,
-            707970003
+            707970003,
+            707970004
           ],
           "Color": [
+            null,
             null,
             null,
             null,
@@ -173,8 +196,7 @@
           "x-ms-schema-name": "dredz_pm_projectid",
           "x-ms-dataverse-navigation-properties": [
             "dredz_pm_projectid"
-          ],
-          "required": true
+          ]
         },
         "dredz_pm_projectidname": {
           "type": "string",
@@ -456,7 +478,6 @@
         "createdonbehalfbyyominame",
         "dredz_activityid",
         "dredz_pm_name",
-        "dredz_pm_projectid",
         "modifiedbyyominame",
         "modifiedonbehalfbyyominame",
         "ownerid",

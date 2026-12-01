@@ -1,5 +1,5 @@
-const statusTone: Record<number, string> = { 707970000: 'neutral', 707970001: 'brand', 707970002: 'danger', 707970003: 'success' }
-export const priorityTone: Record<number, string> = { 707970000: 'neutral', 707970001: 'warning', 707970002: 'danger' }
+const statusTone: Record<number, string> = { 707970000: 'neutral', 707970001: 'info', 707970002: 'warning', 707970003: 'success' }
+export const priorityTone: Record<number, string> = { 707970000: 'neutral', 707970001: 'brand', 707970002: 'danger' }
 
 export function statusToneOf(status?: number) { return status == null ? 'neutral' : statusTone[status] ?? 'neutral' }
 

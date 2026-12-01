@@ -1,19 +1,32 @@
-import { choices } from '../config/dataverse'
+import { choices, projectOpportunityStages } from '../config/dataverse'
 import type { Lookups, Project, Task } from './projects'
+import { projectsWithoutActivity } from './projectTimeline'
 
 export const NO_PROJECT_FILTER = '__none__'
+export type ProjectAttentionFilter = '' | 'inactive' | 'escalation'
 
 export type ProjectFilters = {
   search: string
   stage: string
+  stageGroup: string
   kind: string
   clientId: string
+  country: string
+  productCategory: string
   productId: string
   ownerId: string
+  closedQuarter: string
+  attention: ProjectAttentionFilter
 }
 
 export function emptyProjectFilters(): ProjectFilters {
-  return { search: '', stage: '', kind: '', clientId: '', productId: '', ownerId: '' }
+  return { search: '', stage: '', stageGroup: '', kind: '', clientId: '', country: '', productCategory: '', productId: '', ownerId: '', closedQuarter: '', attention: '' }
+}
+
+export function filterProjectsByAttention(projects: Project[], attention: ProjectAttentionFilter, escalationIds: ReadonlySet<string>, now = new Date()) {
+  if (attention === 'inactive') return projectsWithoutActivity(projects, now).map(item => item.project)
+  if (attention === 'escalation') return projects.filter(project => escalationIds.has(project.dredz_project1id))
+  return projects
 }
 
 export function hasProjectFilters(filters: ProjectFilters) {
@@ -28,16 +41,30 @@ export function filterProjects(projects: Project[], filters: ProjectFilters, loo
   const search = normalizeProjectSearch(filters.search)
   return projects.filter(project => {
     if (filters.stage && String(project.dredz_pm_stage ?? '') !== filters.stage) return false
+    if (filters.stageGroup === 'opportunities' && !projectOpportunityStages.some(stage => stage === (project.dredz_pm_stage ?? choices.lead))) return false
     if (filters.kind && String(project.dredz_pm_kind ?? '') !== filters.kind) return false
 
     const clientId = project._dredz_pm_clientid_value ?? ''
     if (filters.clientId === NO_PROJECT_FILTER ? clientId !== '' : filters.clientId && clientId !== filters.clientId) return false
 
+    if (filters.country) {
+      const country = lookups.clientCountries?.find(client => client.id === clientId)?.country
+      if (filters.country === NO_PROJECT_FILTER ? country != null : !clientId || String(country ?? '') !== filters.country) return false
+    }
+
     const productId = project._dredz_pm_productid_value ?? ''
     if (filters.productId && productId !== filters.productId) return false
+    const category = lookups.productCategories?.find(product => product.id === productId)?.category
+    if (filters.productCategory === NO_PROJECT_FILTER ? category != null : filters.productCategory && String(category ?? '') !== filters.productCategory) return false
 
     const ownerId = project._dredz_pm_owner_value ?? ''
     if (filters.ownerId === NO_PROJECT_FILTER ? ownerId !== '' : filters.ownerId && ownerId !== filters.ownerId) return false
+    if (filters.closedQuarter) {
+      const activityDate = project.dredz_pm_lastactivity?.slice(0, 10)
+      const [year, month] = activityDate?.split('-').map(Number) ?? []
+      const quarter = year && month ? `${year}-Q${Math.ceil(month / 3)}` : ''
+      if (quarter !== filters.closedQuarter) return false
+    }
 
     if (search) {
       const clientName = lookups.clientNames.find(option => option.id === clientId)?.name ?? ''

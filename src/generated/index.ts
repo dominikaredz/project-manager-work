@@ -13,6 +13,8 @@ export * as Dredz_productsModel from './models/Dredz_productsModel';
 export * as Dredz_project1sModel from './models/Dredz_project1sModel';
 export * as Dredz_task1sModel from './models/Dredz_task1sModel';
 export * as Dredz_tasktemplatesModel from './models/Dredz_tasktemplatesModel';
+export * as MicrosoftCopilotStudioModel from './models/MicrosoftCopilotStudioModel';
+export * as PowerAppsforMakersModel from './models/PowerAppsforMakersModel';
 export * as SystemusersModel from './models/SystemusersModel';
 export * as TransactioncurrenciesModel from './models/TransactioncurrenciesModel';
 
@@ -25,5 +27,7 @@ export * from './services/Dredz_productsService';
 export * from './services/Dredz_project1sService';
 export * from './services/Dredz_task1sService';
 export * from './services/Dredz_tasktemplatesService';
+export * from './services/MicrosoftCopilotStudioService';
+export * from './services/PowerAppsforMakersService';
 export * from './services/SystemusersService';
 export * from './services/TransactioncurrenciesService';

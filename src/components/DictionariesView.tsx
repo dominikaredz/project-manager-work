@@ -5,14 +5,18 @@ import { hideDictionary, loadDictionaries, restoreDictionary } from '../data/dic
 import type { DictionaryItem, DictionaryKind } from '../data/dictionaries'
 import { DictionaryForm } from './DictionaryForm'
 import { Icon, Modal } from './ui'
+import { TaskTemplatesView } from './TaskTemplatesView'
 
-const tabs: { kind: DictionaryKind; label: string }[] = [
+type DictionaryViewKind = DictionaryKind | 'taskTemplate'
+
+const tabs: { kind: DictionaryViewKind; label: string }[] = [
   { kind: 'client', label: 'Clients' },
   { kind: 'product', label: 'Products' },
+  { kind: 'taskTemplate', label: 'Task templates' },
 ]
 
 export function DictionariesView() {
-  const [kind, setKind] = useState<DictionaryKind>('client')
+  const [kind, setKind] = useState<DictionaryViewKind>('client')
   const [showHidden, setShowHidden] = useState(false)
   const [items, setItems] = useState<DictionaryItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -26,6 +30,7 @@ export function DictionariesView() {
 
   useEffect(() => {
     let active = true
+    if (kind === 'taskTemplate') return () => { active = false }
     loadDictionaries(kind, showHidden).then(rows => {
       if (active) { setItems(rows); setError(''); setLoading(false) }
     }).catch(error => {
@@ -51,7 +56,7 @@ export function DictionariesView() {
         setActionError('')
       }}>{tab.label}</button>)}
     </div>
-    <div className="actions">
+    {kind !== 'taskTemplate' && <div className="actions">
       <button className={`toggle-pill ${showHidden ? 'active' : ''}`} aria-pressed={showHidden} disabled={busyId !== '' || editor !== undefined || confirmHide !== null} onClick={() => {
         setLoading(true)
         setShowHidden(value => !value)
@@ -60,14 +65,15 @@ export function DictionariesView() {
         setActionError('')
       }}>{showHidden ? 'Hide inactive' : 'Show hidden'}</button>
       <button disabled={busyId !== '' || editor !== undefined || confirmHide !== null} onClick={() => { setEditor(null); setNotice('') }}><Icon name="plus" size={16} />Add</button>
+    </div>}
     </div>
-    </div>
+    {kind === 'taskTemplate' ? <TaskTemplatesView /> : <>
     {notice && <p className="success" role="status">{notice}</p>}
     {error && <div className="error" role="alert">Could not load the dictionary. {error}<button className="secondary" onClick={refresh}>Try again</button></div>}
     {actionError && !confirmHide && <p className="error" role="alert">{actionError}</p>}
     {editor !== undefined && <Modal onClose={() => setEditor(undefined)}><DictionaryForm key={`${kind}-${editor?.id ?? 'new'}`} kind={kind} entry={editor ?? undefined} onCancel={() => setEditor(undefined)} onSaved={() => {
       setEditor(undefined)
-      setNotice(editor ? 'Zmiany zapisano.' : 'Dodano rekord.')
+      setNotice(editor ? 'Changes saved.' : 'Record added.')
       refresh()
     }} /></Modal>}
     {confirmHide && <section className="delete-confirmation" role="alertdialog" aria-labelledby="hide-dictionary-title">
@@ -125,5 +131,6 @@ export function DictionariesView() {
         </tr>)}</tbody>
       </table>
     </div>}
+    </>}
   </section>
 }

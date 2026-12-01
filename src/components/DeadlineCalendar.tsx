@@ -18,8 +18,8 @@ function addDays(date: Date, days: number) {
   return next
 }
 
-export function DeadlineCalendar({ title, tasks, projectName, onOpenProject }: {
-  title: string; tasks: Task[]; projectName: (id?: string) => string; onOpenProject: (id: string) => void
+export function DeadlineCalendar({ title, tasks, projectName, onOpenTask }: {
+  title: string; tasks: Task[]; projectName: (id?: string) => string; onOpenTask: (id: string) => void
 }) {
   const [weekOffset, setWeekOffset] = useState(0)
   const todayIso = today()
@@ -41,7 +41,7 @@ export function DeadlineCalendar({ title, tasks, projectName, onOpenProject }: {
 
   const taskButton = (task: Task, showDate = false) => <button key={task.dredz_task1id} className={`cal-task cal-tone-${statusToneOf(task.dredz_pm_status)}`}
     title={`${task.dredz_pm_name} — ${projectName(task._dredz_pm_projectid_value)}`}
-    onClick={() => task._dredz_pm_projectid_value && onOpenProject(task._dredz_pm_projectid_value)}>
+    onClick={() => onOpenTask(task.dredz_task1id)}>
     {showDate && <span className="cal-task-date">{new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(`${task.dredz_pm_duedate!.slice(0, 10)}T12:00:00`))}</span>}
     <span className="cal-task-name">{task.dredz_pm_name}</span>
   </button>

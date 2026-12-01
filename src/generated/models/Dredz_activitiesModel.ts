@@ -6,7 +6,8 @@ export const Dredz_activitiesdredz_pm_kind = {
   707970000: 'Client conversation',
   707970001: 'Update',
   707970002: 'Escalation',
-  707970003: 'Decision'
+  707970003: 'Decision',
+  707970004: 'Stage change'
 } as const;
 export type Dredz_activitiesdredz_pm_kind = keyof typeof Dredz_activitiesdredz_pm_kind;
 export const Dredz_activitiesstatecode = {
@@ -23,9 +24,10 @@ export type Dredz_activitiesstatuscode = keyof typeof Dredz_activitiesstatuscode
 export interface Dredz_activitiesBase {
   dredz_activityid: string;
   dredz_pm_date?: string;
+  "dredz_pm_ideaid@odata.bind"?: string;
   dredz_pm_kind?: Dredz_activitiesdredz_pm_kind;
   dredz_pm_name: string;
-  "dredz_pm_projectid@odata.bind": string;
+  "dredz_pm_projectid@odata.bind"?: string;
   dredz_pm_summary?: string;
   importsequencenumber?: number;
   overriddencreatedon?: string;
@@ -49,6 +51,8 @@ export interface Dredz_activities extends Dredz_activitiesBase {
   _createdby_value?: string;
   createdonbehalfby?: object;
   _createdonbehalfby_value?: string;
+  dredz_pm_ideaid?: object;
+  _dredz_pm_ideaid_value?: string;
   dredz_pm_projectid?: object;
   _dredz_pm_projectid_value?: string;
   modifiedby?: object;

@@ -1,23 +1,27 @@
 import { useState } from 'react'
-import { choiceLabel, choices, projectStages, taskStatuses } from '../config/dataverse'
-import { daysUntil, lookupName, personName } from '../data/projects'
-import type { Lookups, Project, Task, TaskSaved } from '../data/projects'
-import { DashboardKanban } from './DashboardKanban'
+import { choiceLabel, choices, projectInactivityDays, projectStages } from '../config/dataverse'
+import { personName } from '../data/projects'
+import type { Lookups, Project, Task } from '../data/projects'
 import { filterMyProjects } from '../data/projectFilters'
-import { Avatar, Icon } from './ui'
-import { statusToneOf } from './format'
+import { Icon } from './ui'
 import { DeadlineCalendar } from './DeadlineCalendar'
 import type { IconName } from './ui'
+import { projectsWithoutActivity } from '../data/projectTimeline'
+import { dashboardProjectCounts, dashboardTaskCounts } from '../data/dashboard'
+import type { ProjectAttentionFilter } from '../data/projectFilters'
 
 export type DashboardScope = 'mine' | 'all'
 
-const statusOrder = [707970001, 707970000, 707970002, 707970003] as const
-
-export function Dashboard({ projects, tasks, tasksError, lookups, scope, onScope, personId, personLoading, personError, onSelectPerson, onOpenProject, onOpenKanban, onTaskChanged }: {
-  projects: Project[]; tasks: Task[] | null; tasksError: string; lookups: Lookups
+export function Dashboard({ projects, projectsLoading, tasks, tasksError, lookups, scope, onScope, personId, personLoading, personError, onSelectPerson, onOpenProject, onOpenTask, onOpenTaskDue, onOpenProjectAttention, onAddUpdate, escalationProjectIds, escalationsReady }: {
+  projects: Project[]; projectsLoading: boolean; tasks: Task[] | null; tasksError: string; lookups: Lookups
   scope: DashboardScope; onScope: (scope: DashboardScope) => void
   personId: string; personLoading: boolean; personError: string; onSelectPerson: (id: string) => void
-  onOpenProject: (id: string) => void; onOpenKanban: (projectId?: string) => void; onTaskChanged: (result: TaskSaved) => void
+  onOpenProject: (id: string) => void; onOpenTask: (id: string) => void
+  onOpenTaskDue: (due: 'overdue' | 'thisWeek') => void
+  onOpenProjectAttention: (attention: Exclude<ProjectAttentionFilter, ''>) => void
+  onAddUpdate: (projectId: string) => void
+  escalationProjectIds: ReadonlySet<string>
+  escalationsReady: boolean
 }) {
   const [candidatePersonId, setCandidatePersonId] = useState('')
   const mine = scope === 'mine'
@@ -25,45 +29,32 @@ export function Dashboard({ projects, tasks, tasksError, lookups, scope, onScope
   const firstName = person ? personName(person.name).split(/\s+/)[0] : ''
 
   const scopedProjects = mine ? filterMyProjects(projects, personId, tasks ?? []) : projects
+  const inactiveProjects = projectsWithoutActivity(scopedProjects)
   const projectIds = new Set(scopedProjects.map(project => project.dredz_project1id))
   const projectTasks = (tasks ?? []).filter(task => task._dredz_pm_projectid_value && projectIds.has(task._dredz_pm_projectid_value))
   // W zakresie „Moje” statystyki i terminy dotyczą zadań przypisanych do mnie; postęp projektów liczy wszystkie zadania projektu.
   const focusTasks = mine ? projectTasks.filter(task => task._dredz_pm_owner_value === personId) : projectTasks
   const openTasks = focusTasks.filter(task => task.dredz_pm_status !== choices.done)
-  const overdue = openTasks.filter(task => (daysUntil(task.dredz_pm_duedate) ?? 0) < 0)
-  const count = (status: number) => focusTasks.filter(task => task.dredz_pm_status === status).length
-  const ownedCount = mine ? scopedProjects.filter(project => project._dredz_pm_owner_value === personId).length : 0
-
-  const stats: { label: string; value: number; hint: string; icon: IconName; tone: string }[] = [
-    mine
-      ? { label: 'My projects', value: scopedProjects.length, hint: `${ownedCount} owned · ${scopedProjects.length - ownedCount} contributing`, icon: 'folder', tone: 'brand' }
-      : { label: 'Active projects', value: scopedProjects.length, hint: `${scopedProjects.filter(project => project.dredz_pm_pinned).length} pinned`, icon: 'folder', tone: 'brand' },
-    { label: mine ? 'My tasks in progress' : 'Tasks in progress', value: count(707970001), hint: `${openTasks.length} open in total`, icon: 'clock', tone: 'info' },
-    { label: 'Blocked', value: count(707970002), hint: 'need attention', icon: 'alert', tone: 'warning' },
-    { label: 'Overdue', value: overdue.length, hint: 'unfinished', icon: 'calendar', tone: 'danger' },
+  const taskCounts = dashboardTaskCounts(focusTasks)
+  const projectCounts = dashboardProjectCounts(scopedProjects, escalationProjectIds)
+  const projectsReady = !projectsLoading && (!mine || Boolean(tasks))
+  const tasksReady = projectsReady && Boolean(tasks)
+  const stats: { label: string; value: number | null; hint: string; icon: IconName; tone: string; onClick: () => void }[] = [
+    { label: 'Overdue', value: tasksReady ? taskCounts.overdue : null, hint: 'Open tasks', icon: 'calendar', tone: 'danger', onClick: () => onOpenTaskDue('overdue') },
+    { label: 'Due this week', value: tasksReady ? taskCounts.thisWeek : null, hint: 'Open tasks, including overdue', icon: 'clock', tone: 'info', onClick: () => onOpenTaskDue('thisWeek') },
+    { label: 'Projects without activity', value: projectsReady ? projectCounts.inactive : null, hint: `Over ${projectInactivityDays} days`, icon: 'folder', tone: 'warning', onClick: () => onOpenProjectAttention('inactive') },
+    { label: 'Escalations', value: projectsReady && escalationsReady ? projectCounts.escalations : null, hint: 'Latest project update', icon: 'alert', tone: 'danger', onClick: () => onOpenProjectAttention('escalation') },
   ]
 
   const sortedProjects = [...scopedProjects]
     .sort((left, right) => Number(right.dredz_pm_pinned ?? false) - Number(left.dredz_pm_pinned ?? false)
       || (left.dredz_pm_enddate ?? '9999').localeCompare(right.dredz_pm_enddate ?? '9999'))
-  const progress = sortedProjects.slice(0, 6).map(project => {
+  const progress = sortedProjects.slice(0, 5).map(project => {
       const own = projectTasks.filter(task => task._dredz_pm_projectid_value === project.dredz_project1id)
       const done = own.filter(task => task.dredz_pm_status === choices.done).length
       return { project, total: own.length, done, percent: own.length ? Math.round(done / own.length * 100) : 0, owned: project._dredz_pm_owner_value === personId }
     })
 
-  const loadByPerson = new Map<string, number>()
-  for (const task of projectTasks) if (task.dredz_pm_status !== choices.done && task._dredz_pm_owner_value) loadByPerson.set(task._dredz_pm_owner_value, (loadByPerson.get(task._dredz_pm_owner_value) ?? 0) + 1)
-  const workload = [...loadByPerson.entries()].sort((left, right) => right[1] - left[1]).slice(0, 6)
-  const maxLoad = Math.max(1, ...workload.map(([, value]) => value))
-
-  const total = focusTasks.length
-  const values = statusOrder.map(status => count(status))
-  const percentBefore = (index: number) => total ? values.slice(0, index).reduce((sum, value) => sum + value, 0) / total * 100 : 0
-  const donut = statusOrder.map((status, index) => ({ status, value: values[index], start: percentBefore(index), end: percentBefore(index + 1) }))
-  const gradient = total
-    ? `conic-gradient(${donut.map(slice => `var(--tone-${statusToneOf(slice.status)}) ${slice.start}% ${slice.end}%`).join(', ')})`
-    : 'conic-gradient(var(--border) 0 100%)'
   const projectName = (id?: string) => projects.find(project => project.dredz_project1id === id)?.dredz_pm_name ?? '—'
 
   const scopeSwitch = <div className="segmented" role="group" aria-label="Dashboard scope">
@@ -108,10 +99,10 @@ export function Dashboard({ projects, tasks, tasksError, lookups, scope, onScope
     {header}
     {tasksError && <div className="error" role="alert">Could not load tasks. {tasksError}</div>}
     <div className="stat-grid">
-      {stats.map(stat => <div className="card stat-card" key={stat.label}>
+      {stats.map(stat => <button type="button" className="card stat-card stat-card-button" key={stat.label} disabled={stat.value === null} onClick={stat.onClick}>
         <span className={`stat-icon tone-${stat.tone}`}><Icon name={stat.icon} size={20} /></span>
-        <div><p className="stat-label">{stat.label}</p><p className="stat-value">{tasks ? stat.value : '–'}</p><p className="stat-hint">{stat.hint}</p></div>
-      </div>)}
+        <span className="stat-card-body"><span className="stat-label">{stat.label}</span><span className="stat-value">{stat.value ?? '–'}</span><span className="stat-hint">{stat.hint}</span></span>
+      </button>)}
     </div>
 
     <div className="dash-grid">
@@ -122,6 +113,7 @@ export function Dashboard({ projects, tasks, tasksError, lookups, scope, onScope
         <ul className="progress-list">{progress.map(({ project, total, done, percent, owned }) => <li key={project.dredz_project1id}>
           <button className="progress-row" onClick={() => onOpenProject(project.dredz_project1id)}>
             <span className="progress-name">{project.dredz_pm_pinned && <span className="pin"><Icon name="star" size={12} /></span>}{project.dredz_pm_name}
+              {escalationProjectIds.has(project.dredz_project1id) && <span className="chip chip-danger escalation-project-chip">Escalation</span>}
               {mine && <span className={`chip ${owned ? 'chip-brand' : 'chip-neutral'} role-chip`}>{owned ? 'Owner' : 'Contributor'}</span>}</span>
             <span className="progress-meta">{choiceLabel(projectStages, project.dredz_pm_stage)} · {done}/{total} tasks</span>
             <span className="bar"><span style={{ width: `${percent}%` }} /></span>
@@ -130,29 +122,20 @@ export function Dashboard({ projects, tasks, tasksError, lookups, scope, onScope
         </li>)}</ul>
       </section>
 
-      <section className="card dash-tasks">
-        <div className="card-head"><h2>{mine ? 'My tasks' : 'Tasks'}</h2><button className="link-button" onClick={() => onOpenKanban()}>Kanban <Icon name="arrowRight" size={14} /></button></div>
-        <div className="donut-wrap">
-          <div className="donut" style={{ background: gradient }}><div><strong>{tasks ? total : '–'}</strong><span>tasks</span></div></div>
-          <ul className="legend">{donut.map(slice => <li key={slice.status}>
-            <span className={`dot tone-bg-${statusToneOf(slice.status)}`} />{taskStatuses[slice.status]}<strong>{slice.value}</strong>
-          </li>)}</ul>
-        </div>
+      <DeadlineCalendar title={mine ? 'My upcoming deadlines' : 'Upcoming deadlines'} tasks={openTasks} projectName={projectName} onOpenTask={onOpenTask} />
+
+      <section className="card dash-inactive">
+        <div className="card-head"><div><h2>Projects without activity</h2><p className="muted">{inactiveProjects.length} beyond the {projectInactivityDays}-day threshold</p></div></div>
+        {!projectsReady ? !tasksError && <p className="muted" role="status">Loading projects…</p>
+          : !inactiveProjects.length
+          ? <p className="empty">All projects have recent activity.</p>
+          : <ul className="inactive-project-list">{inactiveProjects.map(({ project, days }) => <li key={project.dredz_project1id}>
+            <button type="button" className="inactive-project-name" onClick={() => onOpenProject(project.dredz_project1id)}>{project.dredz_pm_name}
+              {escalationProjectIds.has(project.dredz_project1id) && <span className="chip chip-danger escalation-project-chip">Escalation</span>}</button>
+            <span className="muted">{days === undefined ? 'No activity recorded' : `No activity for ${days} days`}</span>
+            <button type="button" className="secondary" onClick={() => onAddUpdate(project.dredz_project1id)}>Add update</button>
+          </li>)}</ul>}
       </section>
-
-      <section className="card dash-team">
-        <div className="card-head"><h2>{mine ? 'Team on my projects' : 'Team workload'}</h2><span className="muted">open tasks</span></div>
-        {tasks && !workload.length && <p className="empty">No assigned tasks.</p>}
-        <ul className="workload">{workload.map(([id, value]) => {
-          const name = lookupName(lookups.peopleNames, id)
-          return <li key={id} className={id === personId ? 'is-me' : undefined}><Avatar name={name} /><span className="workload-name">{personName(name)}{id === personId && ' (you)'}</span>
-            <span className="bar bar-thin"><span style={{ width: `${value / maxLoad * 100}%` }} /></span><strong>{value}</strong></li>
-        })}</ul>
-      </section>
-
-      <DashboardKanban projects={sortedProjects} tasks={tasks} lookups={lookups} personId={personId} onChanged={onTaskChanged} onOpenKanban={onOpenKanban} />
-
-      <DeadlineCalendar title={mine ? 'My upcoming deadlines' : 'Upcoming deadlines'} tasks={openTasks} projectName={projectName} onOpenProject={onOpenProject} />
     </div>
   </div>
 }
