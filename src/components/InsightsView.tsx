@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { choices } from '../config/dataverse'
-import { errorMessage, loadProjects } from '../data/projects'
+import { errorMessage, loadProjects, loadProjectStageChanges } from '../data/projects'
 import type { Lookups, Project } from '../data/projects'
 import { aggregateProjectInsights } from '../data/projectInsights'
 import type { InsightGroup, InsightMetric } from '../data/projectInsights'
+import { closedProjectStageDates } from '../data/projectTimeline'
 
 type Props = {
   activeProjects: Project[]
@@ -21,6 +22,10 @@ function formatBaseValue(value: number, currencyCode?: string) {
   return `${formatted} ${currencyCode || 'base currency'}`
 }
 
+function projectCount(count: number) {
+  return `${count} ${count === 1 ? 'project' : 'projects'}`
+}
+
 function MetricBar({ label, metric, currencyCode, width, onClick }: {
   label: string
   metric: InsightMetric
@@ -31,7 +36,7 @@ function MetricBar({ label, metric, currencyCode, width, onClick }: {
   return <button type="button" className="insight-row" onClick={onClick}>
     <span className="insight-row-top">
       <strong>{label}</strong>
-      <span>{metric.count} projects · {formatBaseValue(metric.valueBase, currencyCode)}</span>
+      <span>{projectCount(metric.count)} · {formatBaseValue(metric.valueBase, currencyCode)}</span>
     </span>
     <span className="bar"><span style={{ width: `${width}%` }} /></span>
     <span className="insight-row-foot">{metric.missingValueCount} without value</span>
@@ -60,23 +65,26 @@ function Breakdown({ title, groups, currencyCode, onOpen }: {
 }
 
 export function InsightsView({ activeProjects, lookups, revision, onOpenStage, onOpenOpportunities, onOpenClosed, onOpenCountry, onOpenProductCategory }: Props) {
-  const [closedProjects, setClosedProjects] = useState<Project[] | null>(null)
+  const [closedData, setClosedData] = useState<{ projects: Project[]; stageDates: ReadonlyMap<string, string> } | null>(null)
   const [closedError, setClosedError] = useState('')
   const [now] = useState(() => new Date())
 
   useEffect(() => {
     let active = true
-    loadProjects(true).then(rows => {
-      if (active) { setClosedProjects(rows); setClosedError('') }
+    loadProjects(true).then(async rows => ({
+      projects: rows,
+      stageDates: closedProjectStageDates(rows, await loadProjectStageChanges(rows.map(project => project.dredz_project1id))),
+    })).then(data => {
+      if (active) { setClosedData(data); setClosedError('') }
     }).catch(error => {
-      if (active) { setClosedError(errorMessage(error)); setClosedProjects([]) }
+      if (active) { setClosedError(errorMessage(error)); setClosedData(null) }
     })
     return () => { active = false }
   }, [revision])
 
   const insights = useMemo(
-    () => aggregateProjectInsights(activeProjects, closedProjects ?? [], lookups, now),
-    [activeProjects, closedProjects, lookups, now],
+    () => aggregateProjectInsights(activeProjects, closedData?.projects ?? [], lookups, now, closedData?.stageDates),
+    [activeProjects, closedData, lookups, now],
   )
   const currencyCode = lookups.baseCurrencyCode
   const maxStageCount = Math.max(1, ...insights.stages.map(stage => stage.count))
@@ -86,7 +94,7 @@ export function InsightsView({ activeProjects, lookups, revision, onOpenStage, o
     <section className="insights-section">
       <div className="insights-section-heading">
         <div><h2>Active projects by stage</h2><p className="muted">Values use the Dataverse base currency.</p></div>
-        <span className="insight-total">{activeProjects.length} projects · {insights.stages.reduce((sum, stage) => sum + stage.missingValueCount, 0)} without value</span>
+        <span className="insight-total">{projectCount(activeProjects.length)} · {insights.stages.reduce((sum, stage) => sum + stage.missingValueCount, 0)} without value</span>
       </div>
       <section className="card insight-card">
         <div className="insight-bars">{insights.stages.map(stage => <MetricBar
@@ -105,16 +113,16 @@ export function InsightsView({ activeProjects, lookups, revision, onOpenStage, o
         <span>Lead + Opportunity + Budget approved</span>
         <strong>{opportunityMetric.count}</strong>
         <span>{formatBaseValue(opportunityMetric.valueBase, currencyCode)}</span>
-        <small>{opportunityMetric.missingValueCount} projects without value</small>
+        <small>{projectCount(opportunityMetric.missingValueCount)} without value</small>
       </button>
     </section>
 
     <section className="insights-section">
-      <div className="insights-section-heading"><div><h2>Closed projects</h2><p className="muted">Completed and Lost by the project’s last activity date.</p></div></div>
-      {closedError && <p className="error" role="alert">Could not load archived projects. {closedError}</p>}
-      {closedProjects === null && !closedError
+      <div className="insights-section-heading"><div><h2>Closed projects</h2><p className="muted">Completed and Lost by the date of the latest Stage change to the current closed stage. If missing, the project’s last activity date is used.</p></div></div>
+      {closedError && <p className="error" role="alert">Could not load closed projects and stage changes. {closedError}</p>}
+      {!closedData && !closedError
         ? <p role="status" className="muted">Loading closed projects…</p>
-        : <div className="insight-quarter-grid">{insights.closedQuarters.map(quarter => {
+        : closedData && <div className="insight-quarter-grid">{insights.closedQuarters.map(quarter => {
           const maximum = Math.max(1, quarter.completed.count, quarter.lost.count)
           return <section className="card insight-card" key={quarter.key}>
             <h3>{quarter.label}</h3>
@@ -128,9 +136,12 @@ export function InsightsView({ activeProjects, lookups, revision, onOpenStage, o
         })}</div>}
     </section>
 
-    <div className="insight-breakdowns">
-      <Breakdown title="Projects by client country" groups={insights.countries} currencyCode={currencyCode} onOpen={onOpenCountry} />
-      <Breakdown title="Projects by product category" groups={insights.productCategories} currencyCode={currencyCode} onOpen={onOpenProductCategory} />
-    </div>
+    <section className="insights-section">
+      <div className="insights-section-heading"><div><h2>Active projects by country and category</h2><p className="muted">All active projects, grouped by client country and product category.</p></div></div>
+      <div className="insight-breakdowns">
+        <Breakdown title="Projects by client country" groups={insights.countries} currencyCode={currencyCode} onOpen={onOpenCountry} />
+        <Breakdown title="Projects by product category" groups={insights.productCategories} currencyCode={currencyCode} onOpen={onOpenProductCategory} />
+      </div>
+    </section>
   </div>
 }

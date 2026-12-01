@@ -19,7 +19,6 @@ type Props = {
   personId: string
   personLoading: boolean
   personError: string
-  onSelectPerson: (id: string) => void
   onOpenProject: (id: string) => void
   onOpenTask: (id: string) => void
   onShowAllProjects: () => void
@@ -36,9 +35,7 @@ type TaskStatus = NonNullable<Task['dredz_pm_status']>
 
 const taskStatusOptions = Object.keys(taskStatuses).map(Number) as TaskStatus[]
 
-export function MyTasksView({ projects, tasks, tasksError, lookups, personId, personLoading, personError, onSelectPerson, onOpenProject, onOpenTask, onShowAllProjects, onTaskChanged, mode, scope, onScope, filters: taskFilters, onFilters, disabled }: Props) {
-  const [changingPerson, setChangingPerson] = useState(false)
-  const [candidatePersonId, setCandidatePersonId] = useState('')
+export function MyTasksView({ projects, tasks, tasksError, lookups, personId, personLoading, personError, onOpenProject, onOpenTask, onShowAllProjects, onTaskChanged, mode, scope, onScope, filters: taskFilters, onFilters, disabled }: Props) {
   const [savingStatusId, setSavingStatusId] = useState('')
   const [statusError, setStatusError] = useState('')
   const person = lookups.peopleNames.find(item => item.id === personId)
@@ -111,27 +108,11 @@ export function MyTasksView({ projects, tasks, tasksError, lookups, personId, pe
 
   return <div className="my-tasks-view">
     <section className="card my-person-card">
-      {personId && person && !changingPerson
-        ? <div className="my-person-current"><span>Tasks for <strong>{personName(person.name)}</strong></span><button className="link-button" onClick={() => { setCandidatePersonId(personId); setChangingPerson(true) }}>Change person</button></div>
-        : personLoading && !changingPerson
+      {personId && person
+        ? <div className="my-person-current"><span>Tasks for <strong>{personName(person.name)}</strong></span></div>
+        : personLoading
           ? <p role="status" className="muted">Identifying the signed-in person…</p>
-          : <div className="my-person-picker">
-            <label>Who are you?
-              <select value={candidatePersonId} onChange={event => setCandidatePersonId(event.target.value)}>
-                <option value="">Select a person</option>
-                {lookups.people.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>
-            <div className="actions">
-              <button disabled={!candidatePersonId} onClick={() => {
-                onSelectPerson(candidatePersonId)
-                setChangingPerson(false)
-              }}>Use this person</button>
-              {personId && <button className="secondary" onClick={() => setChangingPerson(false)}>Cancel</button>}
-            </div>
-            {!personId && personError && <p className="error" role="alert">{personError}</p>}
-            {!personId && !personError && !lookups.people.length && <p className="muted">No active organization users are available to assign.</p>}
-          </div>}
+          : <p className="error" role="alert">{personError || 'Could not identify the signed-in person.'}</p>}
     </section>
 
     <>

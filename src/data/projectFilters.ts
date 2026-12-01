@@ -1,8 +1,10 @@
 import { choices, projectOpportunityStages } from '../config/dataverse'
 import type { Lookups, Project, Task } from './projects'
-import { projectsWithoutActivity } from './projectTimeline'
+import { closedProjectDate, projectsWithoutActivity, quarterKeyForDate } from './projectTimeline'
 
 export const NO_PROJECT_FILTER = '__none__'
+export const INTERNAL_NO_CLIENT_FILTER = '__internal_no_client__'
+export const CLIENT_NO_COUNTRY_FILTER = '__client_no_country__'
 export type ProjectAttentionFilter = '' | 'inactive' | 'escalation'
 
 export type ProjectFilters = {
@@ -37,7 +39,7 @@ export function normalizeProjectSearch(value: string) {
   return value.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 }
 
-export function filterProjects(projects: Project[], filters: ProjectFilters, lookups: Lookups) {
+export function filterProjects(projects: Project[], filters: ProjectFilters, lookups: Lookups, closedStageDates: ReadonlyMap<string, string> = new Map()) {
   const search = normalizeProjectSearch(filters.search)
   return projects.filter(project => {
     if (filters.stage && String(project.dredz_pm_stage ?? '') !== filters.stage) return false
@@ -49,7 +51,10 @@ export function filterProjects(projects: Project[], filters: ProjectFilters, loo
 
     if (filters.country) {
       const country = lookups.clientCountries?.find(client => client.id === clientId)?.country
-      if (filters.country === NO_PROJECT_FILTER ? country != null : !clientId || String(country ?? '') !== filters.country) return false
+      if (filters.country === NO_PROJECT_FILTER ? country != null
+        : filters.country === INTERNAL_NO_CLIENT_FILTER ? Boolean(clientId)
+          : filters.country === CLIENT_NO_COUNTRY_FILTER ? !clientId || country != null
+            : !clientId || String(country ?? '') !== filters.country) return false
     }
 
     const productId = project._dredz_pm_productid_value ?? ''
@@ -60,10 +65,7 @@ export function filterProjects(projects: Project[], filters: ProjectFilters, loo
     const ownerId = project._dredz_pm_owner_value ?? ''
     if (filters.ownerId === NO_PROJECT_FILTER ? ownerId !== '' : filters.ownerId && ownerId !== filters.ownerId) return false
     if (filters.closedQuarter) {
-      const activityDate = project.dredz_pm_lastactivity?.slice(0, 10)
-      const [year, month] = activityDate?.split('-').map(Number) ?? []
-      const quarter = year && month ? `${year}-Q${Math.ceil(month / 3)}` : ''
-      if (quarter !== filters.closedQuarter) return false
+      if (quarterKeyForDate(closedProjectDate(project, closedStageDates)) !== filters.closedQuarter) return false
     }
 
     if (search) {

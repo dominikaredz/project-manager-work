@@ -11,6 +11,7 @@ const paths = {
   chart: 'M3 3v18h18M8 16V9M13 16V5M18 16v-6',
   filter: 'M3 5h18l-7 8v5l-4 2v-7z',
   book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7',
+  catalog: 'M4 4h16v16H4zM4 9h16M9 9v11M12 13h5M12 16h5',
   plus: 'M12 5v14M5 12h14',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',

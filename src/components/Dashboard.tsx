@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { choiceLabel, choices, projectInactivityDays, projectStages } from '../config/dataverse'
 import { personName } from '../data/projects'
 import type { Lookups, Project, Task } from '../data/projects'
@@ -12,10 +11,10 @@ import type { ProjectAttentionFilter } from '../data/projectFilters'
 
 export type DashboardScope = 'mine' | 'all'
 
-export function Dashboard({ projects, projectsLoading, tasks, tasksError, lookups, scope, onScope, personId, personLoading, personError, onSelectPerson, onOpenProject, onOpenTask, onOpenTaskDue, onOpenProjectAttention, onAddUpdate, escalationProjectIds, escalationsReady }: {
+export function Dashboard({ projects, projectsLoading, tasks, tasksError, lookups, scope, onScope, personId, personLoading, personError, onOpenProject, onOpenTask, onOpenTaskDue, onOpenProjectAttention, onAddUpdate, escalationProjectIds, escalationsReady }: {
   projects: Project[]; projectsLoading: boolean; tasks: Task[] | null; tasksError: string; lookups: Lookups
   scope: DashboardScope; onScope: (scope: DashboardScope) => void
-  personId: string; personLoading: boolean; personError: string; onSelectPerson: (id: string) => void
+  personId: string; personLoading: boolean; personError: string
   onOpenProject: (id: string) => void; onOpenTask: (id: string) => void
   onOpenTaskDue: (due: 'overdue' | 'thisWeek') => void
   onOpenProjectAttention: (attention: Exclude<ProjectAttentionFilter, ''>) => void
@@ -23,7 +22,6 @@ export function Dashboard({ projects, projectsLoading, tasks, tasksError, lookup
   escalationProjectIds: ReadonlySet<string>
   escalationsReady: boolean
 }) {
-  const [candidatePersonId, setCandidatePersonId] = useState('')
   const mine = scope === 'mine'
   const person = lookups.peopleNames.find(item => item.id === personId)
   const firstName = person ? personName(person.name).split(/\s+/)[0] : ''
@@ -77,19 +75,8 @@ export function Dashboard({ projects, projectsLoading, tasks, tasksError, lookup
         {personLoading
           ? <p role="status" className="muted">Identifying the signed-in person…</p>
           : <>
-            <p>{personError || 'Select who you are to see your projects.'}</p>
-            <div className="my-person-picker">
-              <label>Who are you?
-                <select value={candidatePersonId} onChange={event => setCandidatePersonId(event.target.value)}>
-                  <option value="">Select a person</option>
-                  {lookups.people.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>
-              <div className="actions">
-                <button disabled={!candidatePersonId} onClick={() => onSelectPerson(candidatePersonId)}>Use this person</button>
-                <button className="secondary" onClick={() => onScope('all')}>Show all projects</button>
-              </div>
-            </div>
+            <p className="error" role="alert">{personError || 'Could not identify the signed-in person.'}</p>
+            <button className="secondary" onClick={() => onScope('all')}>Show all projects</button>
           </>}
       </section>
     </div>

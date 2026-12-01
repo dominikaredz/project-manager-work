@@ -24,6 +24,9 @@
 .nav-item:disabled { opacity: 0.5; }
 .view-mode { margin-bottom: 1rem; }
 .team-view { display: grid; gap: 1rem; }
+.catalog-projects { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.catalog-projects h3 { margin: 0.75rem 0 0.35rem; }
+.catalog-projects ul { display: grid; gap: 0.4rem; margin: 0; padding-left: 1.25rem; }
 .copilot-panel-close { display: flex; justify-content: flex-end; }
 .task-detail-backdrop[hidden] { display: none; }
 
@@ -173,6 +176,9 @@ summary { cursor: pointer; color: var(--tone-brand); font-weight: 600; font-size
 .stat-card { display: flex; gap: 0.75rem; align-items: flex-start; }
 .stat-card-button { width: 100%; justify-content: flex-start; padding: 0.9rem 1rem; text-align: left; color: var(--text); font-weight: 400; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; transition: border-color 0.15s, background 0.15s, transform 0.15s, box-shadow 0.15s; }
 .stat-card-button:hover:not(:disabled) { border-color: var(--brand-accent); background: var(--surface-hover); color: var(--text); transform: translateY(-2px); }
+.copilot-button { transition: border-color 0.15s, background 0.15s, transform 0.15s; }
+.copilot-button:hover:not(:disabled) { border-color: var(--brand-accent); background: var(--surface-hover); color: var(--text); transform: translateY(-2px); }
+.copilot-button:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
 .stat-card-button:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
 .stat-card-body { display: flex; flex-direction: column; min-width: 0; }
 .stat-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; }
@@ -332,9 +338,6 @@ summary { cursor: pointer; color: var(--tone-brand); font-weight: 600; font-size
 .my-tasks-view { display: grid; gap: 1rem; }
 .my-person-card { padding: 0.9rem 1.1rem; }
 .my-person-current { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.my-person-picker { display: flex; align-items: end; gap: 0.75rem; flex-wrap: wrap; }
-.my-person-picker label { display: grid; gap: 0.35rem; min-width: 220px; flex: 1; }
-.my-person-picker .error, .my-person-picker .muted { flex-basis: 100%; margin: 0; }
 .my-task-overdue { border-color: color-mix(in srgb, var(--tone-danger) 55%, var(--border)); }
 .my-task-overdue .card-head h2 { color: var(--tone-danger); }
 .one-on-one-view { display: grid; gap: 1rem; }
@@ -354,6 +357,8 @@ summary { cursor: pointer; color: var(--tone-brand); font-weight: 600; font-size
 .clickable-row .link-button, .idea-card .link-button { color: var(--text); text-align: left; }
 .clickable-row .link-button:hover:not(:disabled), .idea-card .link-button:hover:not(:disabled) { color: var(--text); text-decoration: none; }
 .clickable-row .link-button:disabled { color: var(--muted); opacity: 1; }
+.dictionaries-panel .link-button { color: var(--text); text-align: left; }
+.dictionaries-panel .link-button:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
 .mini-card { cursor: pointer; }
 .mini-card:focus-visible, .kanban-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .task-detail-open { overflow: hidden; }
@@ -406,7 +411,7 @@ summary { cursor: pointer; color: var(--tone-brand); font-weight: 600; font-size
 .insight-card { min-width: 0; padding: 1rem; }
 .insight-card > h3 { margin: 0 0 0.6rem; font-size: 0.95rem; }
 .insight-bars { display: grid; gap: 0.35rem; }
-.insight-row { display: grid; gap: 0.32rem; width: 100%; padding: 0.5rem 0.45rem; color: var(--text); text-align: left; background: transparent; border: 0; border-radius: 8px; }
+.insight-row { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 0.32rem; width: 100%; padding: 0.5rem 0.45rem; color: var(--text); text-align: left; background: transparent; border: 0; border-radius: 8px; }
 .insight-row:hover:not(:disabled) { background: var(--surface-hover); border: 0; }
 .insight-row:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 1px; }
 .insight-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8rem; }

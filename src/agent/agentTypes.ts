@@ -1,6 +1,11 @@
 ﻿export type Guid = string
 export type IdRef = Guid | `$${number}`
 
+export type ChatTurn = {
+  role: 'user' | 'assistant'
+  text: string
+}
+
 export interface AgentContext {
   today: string
   currentUserId: Guid | null

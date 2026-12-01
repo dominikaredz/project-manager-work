@@ -14,7 +14,6 @@ type Props = {
   personId: string
   personLoading: boolean
   personError: string
-  onSelectPerson: (id: string) => void
   onOpenProject: (id: string) => void
   onOpenTask: (id: string) => void
   onTaskChanged: (result: TaskSaved) => void
@@ -31,9 +30,8 @@ function saveMeetingUserId(id: string) {
   try { localStorage.setItem('pm-one-on-one-user-id', id) } catch { /* Browser storage is unavailable. */ }
 }
 
-export function OneOnOneView({ projects, tasks, tasksError, lookups, personId, personLoading, personError, onSelectPerson, onOpenProject, onOpenTask, onTaskChanged }: Props) {
+export function OneOnOneView({ projects, tasks, tasksError, lookups, personId, personLoading, personError, onOpenProject, onOpenTask, onTaskChanged }: Props) {
   const [savedMeetingUserId, setSavedMeetingUserId] = useState(readMeetingUserId)
-  const [candidatePersonId, setCandidatePersonId] = useState('')
   const [showRecentCompleted, setShowRecentCompleted] = useState(false)
   const [savingStatusId, setSavingStatusId] = useState('')
   const [statusError, setStatusError] = useState('')
@@ -99,16 +97,7 @@ export function OneOnOneView({ projects, tasks, tasksError, lookups, personId, p
     return <section className="card my-person-card">
       {personLoading
         ? <p role="status" className="muted">Identifying the signed-in person…</p>
-        : <div className="my-person-picker">
-          <p>{personError || 'Select who you are to open your 1:1 view.'}</p>
-          <label>Who are you?
-            <select value={candidatePersonId} onChange={event => setCandidatePersonId(event.target.value)}>
-              <option value="">Select a person</option>
-              {lookups.people.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-            </select>
-          </label>
-          <button disabled={!candidatePersonId} onClick={() => onSelectPerson(candidatePersonId)}>Use this person</button>
-        </div>}
+        : <p className="error" role="alert">{personError || 'Could not identify the signed-in person.'}</p>}
     </section>
   }
 

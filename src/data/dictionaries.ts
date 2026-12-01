@@ -4,7 +4,10 @@ import type { Dredz_clients, Dredz_clientsBase } from '../generated/models/Dredz
 import type { Dredz_products, Dredz_productsBase } from '../generated/models/Dredz_productsModel'
 import { Dredz_clientsService } from '../generated/services/Dredz_clientsService'
 import { Dredz_productsService } from '../generated/services/Dredz_productsService'
-import { dictionaryStateCodes, dictionaryStatusCodes } from '../config/dataverse'
+import { Dredz_project1sService } from '../generated/services/Dredz_project1sService'
+import { dictionaryStateCodes, dictionaryStatusCodes, navigation, projectStateCodes } from '../config/dataverse'
+import { validateRecordId } from './projects'
+import type { Project } from './projects'
 
 export type DictionaryKind = 'client' | 'product'
 export type DictionaryInput = {
@@ -24,6 +27,7 @@ export type DictionaryItem = {
   contact?: string
   category?: DictionaryInput['category']
 }
+export type DictionaryProject = Pick<Project, 'dredz_project1id' | 'dredz_pm_name' | 'dredz_pm_stage' | 'statecode'>
 
 function unwrap<T>(result: IOperationResult<T>): T {
   if (!result.success) throw result.error ?? new Error('Dataverse did not confirm the operation.')
@@ -80,6 +84,16 @@ export async function loadDictionaries(kind: DictionaryKind, includeHidden = fal
     { select: ['dredz_productid', 'dredz_pm_name', 'dredz_pm_category', 'statecode'], filter, orderBy: ['dredz_pm_name asc'] },
   )
   return rows.map(mapProduct)
+}
+
+export async function loadDictionaryProjects(kind: DictionaryKind, id: string): Promise<DictionaryProject[]> {
+  const lookup = kind === 'client' ? navigation.projectClient : navigation.projectProduct
+  const filter = `_${lookup}_value eq ${validateRecordId(id)} and (statecode eq ${projectStateCodes.active} or statecode eq ${projectStateCodes.inactive})`
+  return allPages(options => Dredz_project1sService.getAll<DictionaryProject>(options), {
+    select: ['dredz_project1id', 'dredz_pm_name', 'dredz_pm_stage', 'statecode'],
+    filter,
+    orderBy: ['dredz_pm_name asc'],
+  })
 }
 
 function validateInput(input: DictionaryInput) {

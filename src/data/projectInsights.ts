@@ -1,6 +1,7 @@
 import { choices, clientCountries, openProjectStages, productCategories, projectOpportunityStages } from '../config/dataverse'
 import type { Lookups, Project } from './projects'
-import { NO_PROJECT_FILTER } from './projectFilters'
+import { CLIENT_NO_COUNTRY_FILTER, INTERNAL_NO_CLIENT_FILTER, NO_PROJECT_FILTER } from './projectFilters'
+import { closedProjectDate, quarterKeyForDate } from './projectTimeline'
 
 export type InsightMetric = { count: number; valueBase: number; missingValueCount: number }
 export type InsightGroup = InsightMetric & { key: string; label: string }
@@ -28,12 +29,6 @@ function metric(projects: Project[]): InsightMetric {
   }
 }
 
-export function quarterKeyForDate(value?: string) {
-  if (!value) return ''
-  const [year, month] = value.slice(0, 10).split('-').map(Number)
-  return year && month >= 1 && month <= 12 ? `${year}-Q${Math.ceil(month / 3)}` : ''
-}
-
 function quarterKeys(now: Date) {
   const year = now.getFullYear()
   const quarter = Math.floor(now.getMonth() / 3) + 1
@@ -59,7 +54,7 @@ function groupBy(projects: Project[], keyFor: (project: Project) => { key: strin
     .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label))
 }
 
-export function aggregateProjectInsights(activeProjects: Project[], closedProjects: Project[], lookups: Lookups, now = new Date()): ProjectInsights {
+export function aggregateProjectInsights(activeProjects: Project[], closedProjects: Project[], lookups: Lookups, now = new Date(), closedStageDates: ReadonlyMap<string, string> = new Map()): ProjectInsights {
   const stages = Object.entries(openProjectStages).map(([stage, label]) => {
     const stageNumber = Number(stage)
     return {
@@ -75,7 +70,7 @@ export function aggregateProjectInsights(activeProjects: Project[], closedProjec
   const closedQuarters = [currentQuarter, previousQuarter].map(key => {
     const quarterProjects = closedProjects.filter(project =>
       (project.dredz_pm_stage === choices.completed || project.dredz_pm_stage === choices.lost)
-      && quarterKeyForDate(project.dredz_pm_lastactivity) === key,
+      && quarterKeyForDate(closedProjectDate(project, closedStageDates)) === key,
     )
     return {
       key,
@@ -86,9 +81,10 @@ export function aggregateProjectInsights(activeProjects: Project[], closedProjec
   })
   const countries = groupBy(activeProjects, project => {
     const clientId = project._dredz_pm_clientid_value ?? ''
+    if (!clientId) return { key: INTERNAL_NO_CLIENT_FILTER, label: 'Internal (no client)' }
     const country = lookups.clientCountries.find(client => client.id === clientId)?.country
     return country == null
-      ? { key: NO_PROJECT_FILTER, label: 'No country' }
+      ? { key: CLIENT_NO_COUNTRY_FILTER, label: 'Client without country' }
       : { key: String(country), label: clientCountries[country as keyof typeof clientCountries] ?? 'Other country' }
   })
   const categories = groupBy(activeProjects, project => {

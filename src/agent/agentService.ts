@@ -1,6 +1,6 @@
 ﻿import { errorMessage, today } from '../data/projects'
 import { MicrosoftCopilotStudioService } from '../generated/services/MicrosoftCopilotStudioService'
-import type { ActionType, AgentAction, AgentContext, AgentPlan, AgentRecord, AgentResponse, PreviewLine } from './agentTypes'
+import type { ActionType, AgentAction, AgentContext, AgentPlan, AgentRecord, AgentResponse, ChatTurn, PreviewLine } from './agentTypes'
 
 export const AGENT_NAME = 'dredz_ProjectManagerAgent'
 const STATUSES = ['answer', 'plan', 'ambiguous', 'not_found', 'needs_input', 'error'] as const
@@ -87,10 +87,11 @@ function parse(raw: unknown): AgentResponse {
   }
 }
 
-export async function askAssistant(userText: string, context: Partial<AgentContext>): Promise<AgentResponse> {
+export async function askAssistant(userText: string, context: Partial<AgentContext>, history: readonly ChatTurn[] = []): Promise<AgentResponse> {
   const payload = {
     userText,
     context: { today: today(), currentUserId: null, projectId: null, ideaId: null, taskId: null, clientId: null, ...context },
+    history: history.slice(-10).map(({ role, text }) => ({ role, text: text.slice(0, 600) })),
   }
   const result = await MicrosoftCopilotStudioService.ExecuteCopilotAsyncV2(AGENT_NAME, {
     message: JSON.stringify(payload),

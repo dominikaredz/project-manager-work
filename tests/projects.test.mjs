@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { registerChatHistoryTests } from '../src/agent/chatHistory.test.mjs'
 
 const mockPath = fileURLToPath(new URL('./power-data.mjs', import.meta.url))
 const server = await createServer({
@@ -27,8 +28,12 @@ const dataverse = await server.ssrLoadModule('/src/config/dataverse.ts')
 const dictionaries = await server.ssrLoadModule('/src/data/dictionaries.ts')
 const taskTemplates = await server.ssrLoadModule('/src/data/taskTemplates.ts')
 const { validatePlan } = await server.ssrLoadModule('/src/agent/agentValidation.ts')
+const agentService = await server.ssrLoadModule('/src/agent/agentService.ts')
+const chatHistory = await server.ssrLoadModule('/src/agent/chatHistory.ts')
 const { MyTasksView } = await server.ssrLoadModule('/src/components/MyTasksView.tsx')
 const { Dashboard } = await server.ssrLoadModule('/src/components/Dashboard.tsx')
+const { OneOnOneView } = await server.ssrLoadModule('/src/components/OneOnOneView.tsx')
+const { InsightsView } = await server.ssrLoadModule('/src/components/InsightsView.tsx')
 const { state } = await server.ssrLoadModule(mockPath)
 after(() => server.close())
 beforeEach(() => {
@@ -39,6 +44,7 @@ beforeEach(() => {
   state.deleteError = null
   state.executeError = null
 })
+registerChatHistoryTests({ service: agentService, history: chatHistory, state })
 
 const projectId = '11111111-1111-1111-1111-111111111111'
 const personId = '22222222-2222-2222-2222-222222222222'
@@ -208,6 +214,25 @@ test('activity queries request Created By details and newest-first ordering', as
   assert.deepEqual(query.expand, ['createdby($select=fullname)'])
   assert.equal(query.filter, `statecode eq 0 and _dredz_pm_projectid_value eq ${projectId}`)
   assert.deepEqual(query.orderBy, ['dredz_pm_date desc', 'createdon desc'])
+})
+
+test('stage change query batches project IDs, follows pages, and surfaces errors', async () => {
+  const ids = Array.from({ length: 21 }, (_, index) => `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`)
+  state.pages.push(
+    { success: true, data: [{ dredz_activityid: 'first' }], skipToken: 'next' },
+    { success: true, data: [{ dredz_activityid: 'second' }] },
+    { success: true, data: [{ dredz_activityid: 'third' }] },
+  )
+  const rows = await data.loadProjectStageChanges(ids)
+  assert.deepEqual(rows.map(row => row.dredz_activityid), ['first', 'second', 'third'])
+  assert.match(state.calls[0].options.filter, new RegExp(`dredz_pm_kind eq ${dataverse.activityKindValue(dataverse.activityKindNames.stageChange)}`))
+  assert.match(state.calls[0].options.filter, new RegExp(ids[0]))
+  assert.doesNotMatch(state.calls[0].options.filter, new RegExp(ids[20]))
+  assert.equal(state.calls[1].options.skipToken, 'next')
+  assert.match(state.calls[2].options.filter, new RegExp(ids[20]))
+  state.pages.push({ success: false, error: new Error('TEST stage query failed') })
+  await assert.rejects(data.loadProjectStageChanges([projectId]), /TEST stage query failed/)
+  await assert.rejects(data.loadProjectStageChanges(['invalid']), /invalid/)
 })
 
 test('latest activity kind query requests only the newest project entry', async () => {
@@ -639,7 +664,7 @@ test('task list and board apply the same scope and filters', () => {
   const props = {
     projects: [{ dredz_project1id: projectId, dredz_pm_name: 'Project A', _dredz_pm_owner_value: personId }, { dredz_project1id: clientId, dredz_pm_name: 'Project B', _dredz_pm_owner_value: clientId }],
     tasks: rows, tasksError: '', lookups: { people: [], peopleNames: [], clientNames: [], productNames: [] },
-    personId, personLoading: false, personError: '', onSelectPerson() {}, onOpenProject() {}, onOpenTask() {},
+    personId, personLoading: false, personError: '', onOpenProject() {}, onOpenTask() {},
     onShowAllProjects() {}, onTaskChanged() {}, onScope() {}, onFilters() {}, disabled: false,
     scope: 'mineTasks', filters: { ...taskFilters.emptyTaskFilters(), status: '707970001' },
   }
@@ -728,11 +753,66 @@ test('project insights aggregate base values by stage, country, category, and qu
     [1, 100, 0], [1, 0, 1], [1, 50, 0],
   ])
   assert.deepEqual([insights.opportunities.count, insights.opportunities.valueBase, insights.opportunities.missingValueCount], [3, 150, 1])
-  assert.deepEqual(insights.countries.map(group => [group.label, group.count]), [['Greece', 1], ['No country', 1], ['Slovakia', 1]])
+  assert.deepEqual(insights.countries.map(group => [group.label, group.count]), [['Greece', 1], ['Internal (no client)', 1], ['Slovakia', 1]])
   assert.deepEqual(insights.productCategories.map(group => [group.label, group.count]), [['Fabric', 1], ['Power Apps', 1], ['Uncategorized', 1]])
   assert.deepEqual(insights.closedQuarters.map(quarter => [quarter.key, quarter.completed.count, quarter.lost.count]), [
     ['2026-Q4', 1, 0], ['2026-Q3', 0, 1],
   ])
+})
+
+test('closed quarter uses latest matching stage transition, with last activity only as fallback', () => {
+  const completed = { dredz_project1id: projectId, dredz_pm_name: 'TEST completed', dredz_pm_stage: dataverse.choices.completed, dredz_pm_lastactivity: '2026-11-01' }
+  const fallback = { dredz_project1id: clientId, dredz_pm_name: 'TEST lost', dredz_pm_stage: dataverse.choices.lost, dredz_pm_lastactivity: '2026-10-01' }
+  const activities = [
+    { _dredz_pm_projectid_value: projectId, dredz_pm_kind: dataverse.activityKindValue(dataverse.activityKindNames.stageChange), dredz_pm_name: 'Stage: Lead → Completed', dredz_pm_date: '2026-04-01' },
+    { _dredz_pm_projectid_value: projectId, dredz_pm_kind: dataverse.activityKindValue(dataverse.activityKindNames.stageChange), dredz_pm_name: 'Stage: In progress → Completed', dredz_pm_date: '2026-08-01' },
+    { _dredz_pm_projectid_value: projectId, dredz_pm_kind: dataverse.activityKindValue(dataverse.activityKindNames.stageChange), dredz_pm_name: 'Stage: Completed → Lost', dredz_pm_date: '2026-11-01' },
+    { _dredz_pm_projectid_value: projectId, dredz_pm_kind: dataverse.activityKindValue(dataverse.activityKindNames.update), dredz_pm_name: 'Stage: Lost → Completed', dredz_pm_date: '2026-12-01' },
+    { _dredz_pm_projectid_value: clientId, dredz_pm_kind: dataverse.activityKindValue(dataverse.activityKindNames.stageChange), dredz_pm_name: 'Stage: Lead → Lost' },
+  ]
+  const stageDates = projectTimeline.closedProjectStageDates([completed, fallback], activities)
+  assert.equal(stageDates.get(projectId), '2026-08-01')
+  assert.equal(stageDates.has(clientId), false)
+  const lookups = { clientNames: [], clientCountries: [], productCategories: [] }
+  const insights = projectInsights.aggregateProjectInsights([], [completed, fallback], lookups, new Date('2026-11-27T12:00:00'), stageDates)
+  assert.deepEqual(insights.closedQuarters.map(quarter => [quarter.key, quarter.completed.count, quarter.lost.count]), [
+    ['2026-Q4', 0, 1], ['2026-Q3', 1, 0],
+  ])
+  const q3 = projectFilters.filterProjects([completed, fallback], { ...projectFilters.emptyProjectFilters(), stage: String(dataverse.choices.completed), closedQuarter: '2026-Q3' }, lookups, stageDates)
+  const q4 = projectFilters.filterProjects([completed, fallback], { ...projectFilters.emptyProjectFilters(), stage: String(dataverse.choices.lost), closedQuarter: '2026-Q4' }, lookups, stageDates)
+  assert.deepEqual(q3.map(row => row.dredz_project1id), [projectId])
+  assert.deepEqual(q4.map(row => row.dredz_project1id), [clientId])
+})
+
+test('country insight groups and drill-down distinguish missing clients from clients without country', () => {
+  const rows = [
+    { dredz_project1id: projectId, dredz_pm_name: 'TEST internal' },
+    { dredz_project1id: personId, dredz_pm_name: 'TEST client missing country', _dredz_pm_clientid_value: clientId },
+    { dredz_project1id: currencyId, dredz_pm_name: 'TEST client with country', _dredz_pm_clientid_value: currencyId },
+  ]
+  const lookups = { clientNames: [], clientCountries: [{ id: clientId }, { id: currencyId, country: 707970000 }], productCategories: [] }
+  const groups = projectInsights.aggregateProjectInsights(rows, [], lookups).countries
+  for (const [label, expectedId] of [['Internal (no client)', projectId], ['Client without country', personId], ['Slovakia', currencyId]]) {
+    const group = groups.find(item => item.label === label)
+    assert.equal(group.count, 1)
+    const filters = { ...projectFilters.emptyProjectFilters(), ...projectInsights.projectInsightFilterForGroup('country', group.key) }
+    assert.deepEqual(projectFilters.filterProjects(rows, filters, lookups).map(row => row.dredz_project1id), [expectedId])
+  }
+  const previousFilter = { ...projectFilters.emptyProjectFilters(), country: projectFilters.NO_PROJECT_FILTER }
+  assert.deepEqual(projectFilters.filterProjects(rows, previousFilter, lookups).map(row => row.dredz_project1id), [projectId, personId])
+})
+
+test('insights label active breakdowns and use singular project counts', () => {
+  const markup = renderToStaticMarkup(createElement(InsightsView, {
+    activeProjects: [{ dredz_project1id: projectId, dredz_pm_name: 'TEST project' }],
+    lookups: { clientCountries: [], productCategories: [] }, revision: 0,
+    onOpenStage() {}, onOpenOpportunities() {}, onOpenClosed() {}, onOpenCountry() {}, onOpenProductCategory() {},
+  }))
+  assert.match(markup, /Active projects by country and category/)
+  assert.match(markup, /All active projects, grouped by client country and product category/)
+  assert.match(markup, /1 project ·/)
+  assert.doesNotMatch(markup, /1 projects/)
+  assert.match(markup, /last activity date is used/)
 })
 
 test('task due filters use Monday-to-Sunday week boundaries', () => {
@@ -790,7 +870,7 @@ test('dashboard renders four attention tiles and at most five project progress r
   }))
   const markup = renderToStaticMarkup(createElement(Dashboard, {
     projects, projectsLoading: false, tasks: [], tasksError: '', lookups: { people: [], peopleNames: [] },
-    scope: 'all', onScope() {}, personId: '', personLoading: false, personError: '', onSelectPerson() {},
+    scope: 'all', onScope() {}, personId: '', personLoading: false, personError: '',
     onOpenProject() {}, onOpenTask() {}, onOpenTaskDue() {}, onOpenProjectAttention() {}, onAddUpdate() {},
     escalationProjectIds: new Set(), escalationsReady: true,
   }))
@@ -798,6 +878,31 @@ test('dashboard renders four attention tiles and at most five project progress r
   for (const label of ['Overdue', 'Due this week', 'Projects without activity', 'Escalations']) assert.match(markup, new RegExp(label))
   assert.match(markup, /TEST progress 4/)
   assert.doesNotMatch(markup, /TEST progress 5|Project board|Team on my projects/)
+})
+
+test('personal views show the identity error without allowing a change of signed-in person', () => {
+  const identityError = 'Could not identify the signed-in user.'
+  const shared = {
+    projects: [], tasks: [], tasksError: '', lookups: { people: [{ id: personId, name: 'TEST User' }], peopleNames: [{ id: personId, name: 'TEST User' }], clientNames: [], productNames: [] },
+    personId: '', personLoading: false, personError: identityError,
+    onOpenProject() {}, onOpenTask() {}, onTaskChanged() {},
+  }
+  const views = [
+    createElement(Dashboard, { ...shared, projectsLoading: false, scope: 'mine', onScope() {}, onOpenTaskDue() {}, onOpenProjectAttention() {}, onAddUpdate() {}, escalationProjectIds: new Set(), escalationsReady: true }),
+    createElement(MyTasksView, { ...shared, mode: 'list', scope: 'mineTasks', onScope() {}, filters: taskFilters.emptyTaskFilters(), onFilters() {}, onShowAllProjects() {}, disabled: false }),
+    createElement(OneOnOneView, shared),
+  ]
+  for (const view of views) {
+    const markup = renderToStaticMarkup(view)
+    assert.match(markup, /Could not identify the signed-in user/)
+    assert.doesNotMatch(markup, /Who are you|Use this person|Change person/)
+  }
+  const signedInTasks = renderToStaticMarkup(createElement(MyTasksView, {
+    ...shared, personId, personError: '', mode: 'list', scope: 'mineTasks', onScope() {},
+    filters: taskFilters.emptyTaskFilters(), onFilters() {}, onShowAllProjects() {}, disabled: false,
+  }))
+  assert.match(signedInTasks, /Tasks for <strong>TEST User/)
+  assert.doesNotMatch(signedInTasks, /Change person|Use this person/)
 })
 
 test('one-on-one tasks separates both delegation directions and ignores inactive projects', () => {
@@ -906,6 +1011,28 @@ test('dictionary creation writes client details and product category', async () 
     dredz_pm_name: 'TEST Produkt',
     dredz_pm_category: 707970000,
   })
+})
+
+test('catalog project lookup filters clients and products and includes active and archived pages', async () => {
+  for (const [kind, field] of [['client', '_dredz_pm_clientid_value'], ['product', '_dredz_pm_productid_value']]) {
+    state.calls.length = 0
+    state.pages.push(
+      { success: true, data: [{ dredz_project1id: projectId, statecode: 0 }], skipToken: 'next-page' },
+      { success: true, data: [{ dredz_project1id: currencyId, statecode: 1 }] },
+    )
+    const projects = await dictionaries.loadDictionaryProjects(kind, clientId)
+    assert.deepEqual(projects.map(project => project.statecode), [0, 1])
+    assert.equal(state.calls[0].table, 'dredz_project1s')
+    assert.equal(state.calls[0].options.filter, `${field} eq ${clientId} and (statecode eq 0 or statecode eq 1)`)
+    assert.equal(state.calls[1].options.skipToken, 'next-page')
+  }
+})
+
+test('catalog project lookup rejects invalid IDs and surfaces connector failures', async () => {
+  await assert.rejects(dictionaries.loadDictionaryProjects('client', 'invalid'), /record ID is invalid/)
+  assert.equal(state.calls.length, 0)
+  state.pages.push({ success: false, error: new Error('TEST project lookup failed') })
+  await assert.rejects(dictionaries.loadDictionaryProjects('product', clientId), /TEST project lookup failed/)
 })
 
 test('dictionary creation blocks active names ignoring case and surrounding spaces', async () => {

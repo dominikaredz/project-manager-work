@@ -1,9 +1,10 @@
-﻿import { useState } from 'react'
+﻿import { useReducer, useState } from 'react'
 import type { FormEvent } from 'react'
 import { executePlan } from '../agent/agentExecutor'
 import { askAssistant } from '../agent/agentService'
 import { validatePlan } from '../agent/agentValidation'
 import { createAgentDataApi } from '../agent/agentDataApi'
+import { assistantTurn, chatHistoryReducer } from '../agent/chatHistory'
 import type { AgentContext, AgentPlan, AgentRecord, AgentResponse } from '../agent/agentTypes'
 import type { StepResult } from '../agent/agentExecutor'
 import { errorMessage } from '../data/projects'
@@ -23,6 +24,7 @@ export function CopilotAgentView({ context, onPlanExecuted }: {
   onPlanExecuted: () => void
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [history, dispatchHistory] = useReducer(chatHistoryReducer, [])
   const [text, setText] = useState('')
   const [pendingPlan, setPendingPlan] = useState<AgentPlan | null>(null)
   const [validationErrors, setValidationErrors] = useState<string[]>([])
@@ -40,9 +42,11 @@ export function CopilotAgentView({ context, onPlanExecuted }: {
     setNotice('')
     setStepResults([])
     setMessages(previous => [...previous, { role: 'user', text: userText }])
+    dispatchHistory({ type: 'append', turn: { role: 'user', text: userText } })
     setBusy(true)
     try {
-      const response: AgentResponse = await askAssistant(userText, context)
+      const response: AgentResponse = await askAssistant(userText, context, history)
+      dispatchHistory({ type: 'append', turn: assistantTurn(response) })
       setMessages(previous => [...previous, {
         role: 'assistant',
         text: response.message || (response.status === 'plan' ? response.plan?.summary ?? 'The assistant returned a plan without details.' : ''),
@@ -90,16 +94,31 @@ export function CopilotAgentView({ context, onPlanExecuted }: {
     } catch (executionError) {
       setError(errorMessage(executionError))
     } finally {
+      dispatchHistory({ type: 'reset' })
       setPendingPlan(null)
       setBusy(false)
     }
+  }
+
+  function newConversation() {
+    dispatchHistory({ type: 'reset' })
+    setMessages([])
+    setText('')
+    setPendingPlan(null)
+    setValidationErrors([])
+    setStepResults([])
+    setError('')
+    setNotice('')
   }
 
   return <section className="copilot-agent" aria-label="Copilot project assistant">
     <div className="card copilot-chat-card">
       <div className="card-head">
         <div><p className="eyebrow">Project assistant</p><h2>Copilot</h2></div>
-        <span className="chip chip-brand">Preview before changes</span>
+        <div className="actions">
+          <span className="chip chip-brand">Preview before changes</span>
+          <button type="button" className="secondary" disabled={busy} onClick={newConversation}>New conversation</button>
+        </div>
       </div>
       <div className="copilot-messages" aria-live="polite">
         {messages.length === 0 && <p className="empty">Ask about your projects, tasks, ideas, or team records.</p>}
@@ -139,7 +158,7 @@ export function CopilotAgentView({ context, onPlanExecuted }: {
           </li>)}
         </ol>
         <div className="actions">
-          <button type="button" disabled={busy} onClick={() => { setPendingPlan(null); setValidationErrors([]) }}>Cancel</button>
+          <button type="button" disabled={busy} onClick={() => { dispatchHistory({ type: 'reset' }); setPendingPlan(null); setValidationErrors([]) }}>Cancel</button>
           <button type="button" disabled={busy} onClick={() => void confirmPlan()}><Icon name="check" size={16} />{busy ? 'Applying…' : 'Confirm and apply'}</button>
         </div>
       </section>}

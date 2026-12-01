@@ -80,11 +80,15 @@ async function allPages<T>(getPage: (options: IGetAllOptions) => Promise<IOperat
   return rows
 }
 
-function bind(entitySet: string, id: string) {
+export function validateRecordId(id: string) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
     throw new Error('The selected record ID is invalid.')
   }
-  return `/${entitySet}(${id})`
+  return id
+}
+
+function bind(entitySet: string, id: string) {
+  return `/${entitySet}(${validateRecordId(id)})`
 }
 
 export function today() {
@@ -376,6 +380,22 @@ export async function loadProjectActivities(projectId: string) {
     filter: `statecode eq 0 and _${navigation.activityProject}_value eq ${projectId}`,
     orderBy: ['dredz_pm_date desc', 'createdon desc'],
   })
+}
+
+export async function loadProjectStageChanges(projectIds: string[]) {
+  const activities: ProjectActivity[] = []
+  for (let index = 0; index < projectIds.length; index += 20) {
+    const batch = projectIds.slice(index, index + 20)
+    const filter = `statecode eq 0 and dredz_pm_kind eq ${activityKindValue(activityKindNames.stageChange)} and (${batch.map(id => {
+      validateRecordId(id)
+      return `_${navigation.activityProject}_value eq ${id}`
+    }).join(' or ')})`
+    activities.push(...await allPages<ProjectActivity>(options => Dredz_activitiesService.getAll<ProjectActivity>(options), {
+      select: ['dredz_activityid', 'dredz_pm_name', 'dredz_pm_kind', 'dredz_pm_date', 'createdon', '_dredz_pm_projectid_value'],
+      filter,
+    }))
+  }
+  return activities
 }
 
 export async function loadIdeaActivities(ideaId: string) {

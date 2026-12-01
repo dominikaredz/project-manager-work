@@ -22,14 +22,15 @@ import { CopilotAgentView } from './components/CopilotAgentView'
 import { TeamWorkload } from './components/TeamWorkload'
 import { Icon, Modal } from './components/ui'
 import type { IconName } from './components/ui'
-import { errorMessage, findSystemUser, loadAllTasks, loadLatestProjectActivityKinds, loadLookups, loadProjects, moveProjectToStage, today, updateLastActivity } from './data/projects'
+import { errorMessage, findSystemUser, loadAllTasks, loadLatestProjectActivityKinds, loadLookups, loadProjects, loadProjectStageChanges, moveProjectToStage, today, updateLastActivity } from './data/projects'
 import type { Lookups, Project, ProjectInput, SignedInIdentity, Task, TaskSaved } from './data/projects'
 import { findTeamProject } from './data/delegation'
-import { choices, clientCountries, ideaStageValue, openProjectStages, productCategories, projectKinds, projectStages, teamProjectName } from './config/dataverse'
-import { emptyProjectFilters, filterMyProjects, filterProjects, filterProjectsByAttention, hasProjectFilters, NO_PROJECT_FILTER } from './data/projectFilters'
+import { choices, clientCountries, ideaStageValue, openProjectStages, productCategories, projectKinds, projectStages, projectStateCodes, teamProjectName } from './config/dataverse'
+import type { DictionaryProject } from './data/dictionaries'
+import { CLIENT_NO_COUNTRY_FILTER, emptyProjectFilters, filterMyProjects, filterProjects, filterProjectsByAttention, hasProjectFilters, INTERNAL_NO_CLIENT_FILTER, NO_PROJECT_FILTER } from './data/projectFilters'
 import type { ProjectAttentionFilter, ProjectFilters } from './data/projectFilters'
 import { projectInsightFilterForGroup, quarterLabel } from './data/projectInsights'
-import { projectIdsWithLatestEscalation } from './data/projectTimeline'
+import { closedProjectStageDates, projectIdsWithLatestEscalation } from './data/projectTimeline'
 import { updateIdeaStage } from './data/ideas'
 import { loadAppMembers, selectAppMembers } from './data/appMembers'
 import type { Idea } from './data/ideas'
@@ -39,7 +40,7 @@ import { emptyTaskFilters, OPEN_TASKS_FILTER } from './data/taskFilters'
 import type { KanbanScope, TaskFilters } from './data/taskFilters'
 import './App.css'
 
-type View = 'dashboard' | 'projects' | 'insights' | 'ideas' | 'tasks' | 'team' | 'settings'
+type View = 'dashboard' | 'projects' | 'insights' | 'ideas' | 'tasks' | 'team' | 'catalog'
 type Theme = 'dark' | 'light'
 type ProjectScope = 'mine' | 'all'
 type TaskMode = 'list' | 'board'
@@ -51,8 +52,8 @@ const tabs: { id: View; label: string; icon: IconName; subtitle: string }[] = [
   { id: 'ideas', label: 'Ideas', icon: 'book', subtitle: 'Backlog of ideas and potential projects' },
   { id: 'team', label: 'Team', icon: 'users', subtitle: 'Team workload and 1:1' },
   { id: 'insights', label: 'Insights', icon: 'chart', subtitle: 'Project value and outcomes' },
+  { id: 'catalog', label: 'Catalog', icon: 'catalog', subtitle: 'Clients, products, and task templates' },
 ]
-const settingsTab = { id: 'settings', label: 'Settings', icon: 'settings', subtitle: 'Clients, products, and task templates' } as const
 
 function taskTemplateSummaryText(summary: TaskTemplateCreationSummary) {
   const taskLabel = summary.created === 1 ? 'task' : 'tasks'
@@ -95,10 +96,6 @@ function saveProjectFilters(archived: boolean, filters: ProjectFilters) {
 
 function initialProjectScope(): ProjectScope {
   try { return localStorage.getItem('pm-project-scope') === 'all' ? 'all' : 'mine' } catch { return 'mine' }
-}
-
-function initialSystemUserId() {
-  try { return localStorage.getItem('pm-systemuser-id') ?? '' } catch { return '' }
 }
 
 function initialTheme(): Theme {
@@ -155,8 +152,6 @@ function App() {
   const [projectScope, setProjectScope] = useState<ProjectScope>(initialProjectScope)
   // Pulpit zawsze startuje od projektów zalogowanej osoby; wybór „Wszystkie” obowiązuje tylko w bieżącej sesji.
   const [dashboardScope, setDashboardScope] = useState<DashboardScope>('mine')
-  const [preferredSystemUserId, setPreferredSystemUserId] = useState(initialSystemUserId)
-  const [candidateProjectPersonId, setCandidateProjectPersonId] = useState('')
   const [taskLoad, setTaskLoad] = useState<{ revision: number; tasks: Task[] | null; error: string }>({ revision: -1, tasks: null, error: '' })
   const [signedInAccount, setSignedInAccount] = useState<{ status: 'loading' | 'ready' | 'error'; identity: SignedInIdentity | null; error: string }>({ status: 'loading', identity: null, error: '' })
   const [lifecycle, setLifecycle] = useState<{ mode: 'close' | 'restore'; project: Project; stage?: ProjectInput['stage'] } | null>(null)
@@ -174,6 +169,7 @@ function App() {
   const [projectMoveUndo, setProjectMoveUndo] = useState<{ projectId: string; previousStage: ProjectInput['stage']; movedStage: ProjectInput['stage'] } | null>(null)
   const [undoingProjectMove, setUndoingProjectMove] = useState(false)
   const [activityMarkers, setActivityMarkers] = useState<{ projectIdsKey: string; revision: number; escalationIds: string[]; error: string } | null>(null)
+  const [closedFilterData, setClosedFilterData] = useState<{ projects: Project[]; revision: number; dates: ReadonlyMap<string, string>; error: string } | null>(null)
 
   useEffect(() => {
     if (!copilotOpen) return
@@ -224,6 +220,17 @@ function App() {
     return () => { active = false }
   }, [revision])
 
+  useEffect(() => {
+    if (!archived || !projectFilters.closedQuarter || loading) return
+    let active = true
+    loadProjectStageChanges(projects.map(project => project.dredz_project1id)).then(activities => {
+      if (active) setClosedFilterData({ projects, revision, dates: closedProjectStageDates(projects, activities), error: '' })
+    }).catch(error => {
+      if (active) setClosedFilterData({ projects, revision, dates: new Map(), error: errorMessage(error) })
+    })
+    return () => { active = false }
+  }, [archived, projectFilters.closedQuarter, loading, projects, revision])
+
   const projectIdsKey = projects.map(project => project.dredz_project1id).sort().join('|')
   useEffect(() => {
     let active = true
@@ -264,17 +271,14 @@ function App() {
 
   const activeTasks = taskLoad.revision === revision ? taskLoad.tasks : null
   const activeTasksError = taskLoad.revision === revision ? taskLoad.error : ''
-  const preferredSystemUserExists = Boolean(lookups?.people.some(person => person.id === preferredSystemUserId))
   const accountSystemUser = signedInAccount.status === 'ready'
     ? findSystemUser(lookups?.peopleNames ?? [], signedInAccount.identity ?? undefined)
     : undefined
-  const currentPersonLoading = !preferredSystemUserExists && (!lookups || signedInAccount.status === 'loading')
-  const currentPersonId = preferredSystemUserExists ? preferredSystemUserId : accountSystemUser?.id ?? ''
-  const currentPersonError = preferredSystemUserExists
-    ? ''
-    : signedInAccount.status === 'error'
+  const currentPersonLoading = !lookups || signedInAccount.status === 'loading'
+  const currentPersonId = accountSystemUser?.id ?? ''
+  const currentPersonError = signedInAccount.status === 'error'
       ? signedInAccount.error
-      : signedInAccount.status === 'ready' && !accountSystemUser
+      : lookups && signedInAccount.status === 'ready' && !accountSystemUser
         ? 'The signed-in account was not found in the user list.'
         : ''
   const myProjectsLoading = currentPersonLoading || (activeTasks === null && !activeTasksError)
@@ -285,8 +289,10 @@ function App() {
   const currentActivityMarkers = activityMarkers?.projectIdsKey === projectIdsKey && activityMarkers.revision === revision ? activityMarkers : null
   const escalationProjectIds = new Set(currentActivityMarkers?.escalationIds ?? [])
   const activityMarkerError = currentActivityMarkers?.error ?? ''
+  const needsClosedDates = archived && Boolean(projectFilters.closedQuarter)
+  const currentClosedFilterData = needsClosedDates && closedFilterData?.projects === projects && closedFilterData.revision === revision ? closedFilterData : null
   const filteredProjects = filterProjectsByAttention(
-    lookups ? filterProjects(scopedProjects, projectFilters, lookups) : scopedProjects,
+    lookups ? filterProjects(scopedProjects, projectFilters, lookups, currentClosedFilterData?.dates) : scopedProjects,
     projectFilters.attention,
     escalationProjectIds,
   )
@@ -294,7 +300,7 @@ function App() {
   const filtersActive = hasProjectFilters(projectFilters)
   const activeProjectFilterCount = Object.entries(projectFilters).filter(([key, value]) => key !== 'search' && value !== '').length
   const busy = form !== null || lifecycle !== null || activityProjectId !== ''
-  const tab = [...tabs, settingsTab].find(item => item.id === view)!
+  const tab = tabs.find(item => item.id === view)!
 
   function refresh() { setLoading(true); setRevision(value => value + 1) }
   function notify(message: string, undo?: { projectId: string; previousStage: ProjectInput['stage']; movedStage: ProjectInput['stage'] }) {
@@ -412,10 +418,6 @@ function App() {
     setProjectScope(value)
     try { localStorage.setItem('pm-project-scope', value) } catch { /* Browser storage is unavailable. */ }
   }
-  function changeSystemUser(id: string) {
-    setPreferredSystemUserId(id)
-    try { localStorage.setItem('pm-systemuser-id', id) } catch { /* Browser storage is unavailable. */ }
-  }
   function navigate(next: View) {
     setOpenProjectId('')
     setView(next)
@@ -483,8 +485,13 @@ function App() {
   function backFromProjectDetail() {
     setOpenProjectId('')
     setView(projectDetailBackView)
+    if (projectDetailBackView === 'catalog') showArchive(false)
   }
-  const projectListLoading = loading || (projectScope === 'mine' && myProjectsLoading) || (projectFilters.attention === 'escalation' && !currentActivityMarkers)
+  function openCatalogProject(project: DictionaryProject) {
+    openProjectDetail(project.dredz_project1id)
+    showArchive(project.statecode === projectStateCodes.inactive)
+  }
+  const projectListLoading = loading || (needsClosedDates && !currentClosedFilterData) || (projectScope === 'mine' && myProjectsLoading) || (projectFilters.attention === 'escalation' && !currentActivityMarkers)
   const canAddTask = !archived && !busy && pendingActivity === null && !!lookups && projects.length > 0
   const projectOptions = projects.map(project => ({ id: project.dredz_project1id, name: project.dredz_pm_name }))
   const teamProject = findTeamProject(projects)
@@ -497,10 +504,7 @@ function App() {
           <Icon name={item.icon} size={19} /><span>{item.label}</span>
         </button>)}
       </nav>
-      <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined} disabled={busy} onClick={() => navigate('settings')}>
-        <Icon name="settings" size={19} /><span>Settings</span>
-      </button>
-      <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+      <button className="nav-item theme-toggle" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
         <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} /><span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
       </button>
     </aside>
@@ -511,8 +515,8 @@ function App() {
           ? new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
           : tab.subtitle}</p></div>
         <div className="actions">
-          <button className="secondary" onClick={() => { setCopilotStarted(true); setCopilotOpen(true) }}>Copilot</button>
-          {view !== 'settings' && <button className="icon-button bordered" title="Refresh" aria-label="Refresh" disabled={loading || busy} onClick={() => { refresh(); setTaskRevision(value => value + 1) }}><Icon name="refresh" /></button>}
+          <button className="secondary copilot-button" onClick={() => { setCopilotStarted(true); setCopilotOpen(true) }}>Copilot</button>
+          <button className="icon-button bordered" title="Refresh" aria-label="Refresh" disabled={loading || busy} onClick={() => { refresh(); setTaskRevision(value => value + 1) }}><Icon name="refresh" /></button>
           {!openProjectId && (view === 'dashboard' || view === 'tasks' || view === 'team') && <button disabled={loading || busy || !lookups || !currentPersonId || pendingActivity !== null} onClick={openDelegateTask}><Icon name="plus" size={16} />Delegate task</button>}
           {!openProjectId && view === 'tasks' && <button disabled={!canAddTask} onClick={() => openNewTask(taskFilters.projectId)}><Icon name="plus" size={16} />New task</button>}
           {!openProjectId && (view === 'dashboard' || view === 'projects') && <button disabled={loading || !lookups || busy} onClick={openNewProject}><Icon name="plus" size={16} />New project</button>}
@@ -539,12 +543,12 @@ function App() {
           finally { setRetryingActivity(false) }
         }}>{retryingActivity ? 'Updating…' : 'Retry date update only'}</button>
       </div>}
-      {view !== 'settings' && error && <div className="error" role="alert">Could not load data. {error}<button className="secondary" onClick={refresh}>Try again</button></div>}
-      {view !== 'settings' && !lookups && loading && <p role="status" className="muted">Loading projects and options…</p>}
+      {error && <div className="error" role="alert">Could not load data. {error}<button className="secondary" onClick={refresh}>Try again</button></div>}
+      {!lookups && loading && <p role="status" className="muted">Loading projects and options…</p>}
 
       {openProjectId && lookups && (() => {
         const openProject = projects.find(project => project.dredz_project1id === openProjectId)
-        return openProject ? <ProjectDetail key={`${openProjectId}-${openProject.dredz_pm_stage ?? choices.lead}`}
+        return openProject && (openProject.statecode === projectStateCodes.inactive) === archived ? <ProjectDetail key={`${openProjectId}-${openProject.dredz_pm_stage ?? choices.lead}`}
           project={openProject}
           lookups={lookups}
           revision={taskRevision}
@@ -561,14 +565,17 @@ function App() {
           onEditTask={openEditTask}
           onUpdated={refresh}
           onTaskChanged={result => taskSaved(result, 'Task status updated.')}
-          onTaskDeleted={result => taskSaved(result, 'Task deleted.')} /> : null
+          onTaskDeleted={result => taskSaved(result, 'Task deleted.')} /> : <div>
+            <button className="secondary" onClick={backFromProjectDetail}><Icon name="chevronLeft" size={16} />Back</button>
+            {loading ? <p className="muted" role="status">Loading project…</p> : !error && <p className="error" role="alert">This project could not be found in the selected archive.</p>}
+          </div>
       })()}
 
-      {view === 'settings' && !openProjectId && <DictionariesView />}
+      {view === 'catalog' && <div hidden={Boolean(openProjectId)}><DictionariesView onOpenProject={openCatalogProject} refreshKey={revision} /></div>}
 
       {view === 'dashboard' && !openProjectId && lookups && !archived && <Dashboard projects={projects} projectsLoading={loading} tasks={activeTasks} tasksError={activeTasksError} lookups={lookups}
         scope={dashboardScope} onScope={setDashboardScope}
-        personId={currentPersonId} personLoading={currentPersonLoading} personError={currentPersonError} onSelectPerson={changeSystemUser}
+        personId={currentPersonId} personLoading={currentPersonLoading} personError={currentPersonError}
         onOpenProject={id => id ? openProjectDetail(id) : (() => {
           changeProjectScope(dashboardScope)
           const filters = emptyProjectFilters()
@@ -606,7 +613,7 @@ function App() {
           <button className={taskMode === 'board' ? 'active' : ''} aria-pressed={taskMode === 'board'} onClick={() => changeTaskMode('board')}>Board</button>
         </div>
         <MyTasksView projects={projects} tasks={activeTasks} tasksError={activeTasksError} lookups={lookups}
-        personId={currentPersonId} personLoading={currentPersonLoading} personError={currentPersonError} onSelectPerson={changeSystemUser}
+        personId={currentPersonId} personLoading={currentPersonLoading} personError={currentPersonError}
         mode={taskMode} scope={kanbanScope} onScope={changeTaskScope} filters={taskFilters} onFilters={changeTaskFilters} disabled={busy || pendingActivity !== null}
         onOpenProject={id => openProjectDetail(id)}
         onShowAllProjects={() => { changeProjectScope('all'); setProjectMode('list'); navigate('projects') }}
@@ -623,7 +630,7 @@ function App() {
             onOpenAssignee={id => openKanbanAssignee(id, 'mineProjects')} />}
         <h2>1:1</h2>
         <OneOnOneView projects={projects} tasks={activeTasks} tasksError={activeTasksError} lookups={lookups}
-        personId={currentPersonId} personLoading={currentPersonLoading} personError={currentPersonError} onSelectPerson={changeSystemUser}
+        personId={currentPersonId} personLoading={currentPersonLoading} personError={currentPersonError}
         onOpenProject={id => openProjectDetail(id)}
         onOpenTask={setOpenTaskId}
         onTaskChanged={result => taskSaved(result, 'Task status updated.')} />
@@ -641,21 +648,12 @@ function App() {
               <button className={archived ? '' : 'active'} aria-pressed={!archived} disabled={busy} onClick={() => showArchive(false)}>Active</button>
               <button className={archived ? 'active' : ''} aria-pressed={archived} disabled={busy} onClick={() => showArchive(true)}>Archive</button>
             </div>}
-            <span className="count">{projectListLoading || (projectFilters.attention === 'escalation' && activityMarkerError) ? '…' : `Projects: ${filteredProjects.length} of ${scopedProjects.length}`}</span>
+            <span className="count">{projectListLoading || currentClosedFilterData?.error || (projectFilters.attention === 'escalation' && activityMarkerError) ? '…' : `Projects: ${filteredProjects.length} of ${scopedProjects.length}`}</span>
           </div>
           <div className="segmented project-scope" role="group" aria-label="Project scope">
             <button className={projectScope === 'mine' ? 'active' : ''} aria-pressed={projectScope === 'mine'} onClick={() => changeProjectScope('mine')}>My projects</button>
             <button className={projectScope === 'all' ? 'active' : ''} aria-pressed={projectScope === 'all'} onClick={() => changeProjectScope('all')}>All projects</button>
           </div>
-          {projectScope === 'mine' && !currentPersonId && !currentPersonLoading && <div className="my-person-picker">
-            <label>Who are you?
-              <select value={candidateProjectPersonId} onChange={event => setCandidateProjectPersonId(event.target.value)}>
-                <option value="">Select a person</option>
-                {lookups.people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-              </select>
-            </label>
-            <button disabled={!candidateProjectPersonId} onClick={() => changeSystemUser(candidateProjectPersonId)}>Use this person</button>
-          </div>}
           <FilterBar
             storageKey={`pm-project-filter-panel-${archived ? 'archive' : 'active'}`}
             searchLabel="Search projects"
@@ -670,7 +668,7 @@ function App() {
               ...(projectFilters.stageGroup === 'opportunities' ? [{ key: 'stage-group', label: 'Opportunities', onRemove: () => updateProjectFilter('stageGroup', '') }] : []),
               ...(projectFilters.kind ? [{ key: 'kind', label: projectKinds[Number(projectFilters.kind) as keyof typeof projectKinds] ?? 'Type', onRemove: () => updateProjectFilter('kind', '') }] : []),
               ...(projectFilters.clientId ? [{ key: 'client', label: projectFilters.clientId === NO_PROJECT_FILTER ? 'No client' : lookups.clientNames.find(client => client.id === projectFilters.clientId)?.name ?? 'Client', onRemove: () => updateProjectFilter('clientId', '') }] : []),
-              ...(projectFilters.country ? [{ key: 'country', label: projectFilters.country === NO_PROJECT_FILTER ? 'No country' : clientCountries[Number(projectFilters.country) as keyof typeof clientCountries] ?? 'Country', onRemove: () => updateProjectFilter('country', '') }] : []),
+              ...(projectFilters.country ? [{ key: 'country', label: projectFilters.country === NO_PROJECT_FILTER ? 'No country' : projectFilters.country === INTERNAL_NO_CLIENT_FILTER ? 'Internal (no client)' : projectFilters.country === CLIENT_NO_COUNTRY_FILTER ? 'Client without country' : clientCountries[Number(projectFilters.country) as keyof typeof clientCountries] ?? 'Country', onRemove: () => updateProjectFilter('country', '') }] : []),
               ...(projectFilters.productCategory ? [{ key: 'product-category', label: projectFilters.productCategory === NO_PROJECT_FILTER ? 'Uncategorized' : productCategories[Number(projectFilters.productCategory) as keyof typeof productCategories] ?? 'Product category', onRemove: () => updateProjectFilter('productCategory', '') }] : []),
               ...(projectFilters.productId ? [{ key: 'product', label: lookups.productNames.find(product => product.id === projectFilters.productId)?.name ?? 'Product', onRemove: () => updateProjectFilter('productId', '') }] : []),
               ...(projectFilters.ownerId ? [{ key: 'owner', label: projectFilters.ownerId === NO_PROJECT_FILTER ? 'No owner' : lookups.peopleNames.find(person => person.id === projectFilters.ownerId)?.name ?? 'Owner', onRemove: () => updateProjectFilter('ownerId', '') }] : []),
@@ -720,6 +718,8 @@ function App() {
                 <select aria-label="Filter by country" value={projectFilters.country} onChange={event => updateProjectFilter('country', event.target.value)}>
                   <option value="">All countries</option>
                   <option value={NO_PROJECT_FILTER}>No country</option>
+                  <option value={INTERNAL_NO_CLIENT_FILTER}>Internal (no client)</option>
+                  <option value={CLIENT_NO_COUNTRY_FILTER}>Client without country</option>
                   {Object.entries(clientCountries).map(([country, label]) => <option key={country} value={country}>{label}</option>)}
                 </select>
               </label>
@@ -746,6 +746,7 @@ function App() {
             </>}
           />
           {projectListLoading ? <p role="status" className="muted">Loading projects…</p>
+            : currentClosedFilterData?.error ? <div className="error" role="alert">Could not filter closed projects. {currentClosedFilterData.error}<button className="secondary" onClick={refresh}>Try again</button></div>
             : projectFilters.attention === 'escalation' && activityMarkerError ? <p className="error" role="alert">Could not filter escalations. {activityMarkerError}</p>
             : projectScope === 'mine' && myProjectsError
               ? <div className="error project-filter-empty" role="alert">{myProjectsError}<button className="secondary" onClick={() => changeProjectScope('all')}>Show all projects</button></div>
@@ -767,7 +768,7 @@ function App() {
             <div><p className="eyebrow">{archived ? 'Archive · tasks' : 'Project tasks'}</p><h2>{selectedProject?.dredz_pm_name ?? 'Select a project'}</h2></div>
             {!archived && <button disabled={!selectedProject || !canAddTask} onClick={() => openNewTask(selectedId)}><Icon name="plus" size={16} />New task</button>}
           </div>
-          {selectedProject && !loading
+          {selectedProject && !projectListLoading && !currentClosedFilterData?.error
             ? <TaskList key={`${selectedId}-${archived}`} projectId={selectedId} people={lookups.peopleNames} selectablePeople={lookups.people} revision={taskRevision} readOnly={archived} disabled={busy || pendingActivity !== null}
               onEdit={openEditTask} onOpenTask={setOpenTaskId} onChanged={result => taskSaved(result, 'Task status updated.')} onDeleted={result => taskSaved(result, 'Task deleted.')} />
             : <p className="empty">Select a project to view its tasks.</p>}
